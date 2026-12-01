@@ -1,0 +1,139 @@
+from flask import Blueprint, request, jsonify
+from ..extensions import db, limiter
+from ..models import (Course, CourseCategory, CourseEnquiry, Teacher, Event,
+                      Testimonial, Slider, GalleryCategory, GalleryItem,
+                      VideoCategory, Video, Download, PressArticle)
+from ..utils import error
+
+bp = Blueprint("public", __name__)
+
+def course_json(c):
+    return {"id": c.id, "name": c.name, "slug": c.slug, "code": c.code, "short_description": c.short_description,
+            "description": c.description, "final_price": str(c.final_price), "actual_price": str(c.actual_price),
+            "image_path": c.image_path, "category": c.category.name if c.category else None, "lessons": c.lessons,
+            "language": c.language, "certificate": c.certificate}
+
+
+def course_detail_json(course):
+    data = course_json(course)
+    data.update({
+        "skill_level": course.skill_level,
+        "syllabus": course.syllabus,
+        "video_url": course.video_url,
+        "inclusions": course.inclusions,
+    })
+    return data
+
+@bp.get("/home")
+def home():
+    courses = Course.query.filter_by(status="published").order_by(Course.sort_order.asc()).limit(6).all()
+    categories = CourseCategory.query.filter_by(status="active").order_by(CourseCategory.name.asc()).all()
+    sliders = Slider.query.filter_by(status="published").order_by(Slider.sort_order.asc()).all()
+    teachers = Teacher.query.filter_by(status="active").order_by(Teacher.sort_order.asc()).limit(6).all()
+    events = Event.query.filter_by(status="published").order_by(Event.event_date.asc()).limit(6).all()
+    testimonials = Testimonial.query.filter_by(status="published").order_by(Testimonial.sort_order.asc()).limit(6).all()
+    return jsonify({"success": True, "data": {"featured_courses": [course_json(c) for c in courses],
+                    "course_categories": [{"id": x.id, "name": x.name, "slug": x.slug} for x in categories],
+                    "sliders": [{"id": x.id, "title": x.title, "text1": x.text1, "text2": x.text2,
+                                 "image_path": x.image_path, "page_link": x.page_link} for x in sliders],
+                    "teachers": [{"id": x.id, "name": x.name, "slug": x.slug, "designation": x.designation,
+                                  "short_description": x.short_description, "image_path": x.image_path} for x in teachers],
+                    "events": [{"id": x.id, "name": x.name, "slug": x.slug, "description": x.description,
+                                "event_date": x.event_date.isoformat() if x.event_date else None} for x in events],
+                    "testimonials": [{"id": x.id, "name": x.name, "role": x.role, "content": x.content,
+                                      "image_path": x.image_path} for x in testimonials]}})
+
+@bp.get("/teachers")
+def teachers():
+    rows = Teacher.query.filter_by(status="active").order_by(Teacher.sort_order.asc()).all()
+    return jsonify({"success": True, "data": [{"id": x.id, "name": x.name, "slug": x.slug,
+                    "designation": x.designation, "about": x.about, "experience": x.experience,
+                    "expertise": x.expertise, "education": x.education, "image_path": x.image_path} for x in rows]})
+
+@bp.get("/events")
+def events():
+    rows = Event.query.filter_by(status="published").order_by(Event.event_date.asc()).all()
+    return jsonify({"success": True, "data": [{"id": x.id, "name": x.name, "slug": x.slug,
+                    "description": x.description, "event_date": x.event_date.isoformat() if x.event_date else None,
+                    "images": [i.image_path for i in x.images]} for x in rows]})
+
+@bp.get("/gallery")
+def gallery():
+    categories = GalleryCategory.query.filter_by(status="published").order_by(GalleryCategory.sort_order.asc()).all()
+    return jsonify({"success": True, "data": [{"id": c.id, "name": c.name, "slug": c.slug,
+                    "items": [{"id": i.id, "title": i.title, "image_path": i.image_path}
+                              for i in GalleryItem.query.filter_by(category_id=c.id, status="published").order_by(GalleryItem.sort_order.asc()).all()]}
+                    for c in categories]})
+
+@bp.get("/videos")
+def videos():
+    rows = Video.query.filter_by(status="published").order_by(Video.sort_order.asc()).all()
+    return jsonify({"success": True, "data": [{"id": x.id, "title": x.title, "youtube_url": x.youtube_url,
+                    "thumbnail": x.thumbnail, "category": x.category.name if x.category else None} for x in rows]})
+
+@bp.get("/downloads")
+def downloads():
+    rows = Download.query.filter_by(status="published").order_by(Download.sort_order.asc()).all()
+    return jsonify({"success": True, "data": [{"id": x.id, "name": x.name, "description": x.description,
+                    "file_key": x.file_key} for x in rows]})
+
+@bp.get("/articles")
+def articles():
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = min(max(request.args.get("per_page", 12, type=int), 1), 50)
+    pagination = PressArticle.query.filter_by(status="published").order_by(PressArticle.published_at.desc()).paginate(
+        page=page, per_page=per_page, error_out=False)
+    return jsonify({"success": True, "data": [{"id": x.id, "title": x.title, "slug": x.slug,
+                    "body": x.body, "image": x.image,
+                    "published_at": x.published_at.isoformat() if x.published_at else None} for x in pagination.items],
+                    "pagination": {"page": page, "per_page": per_page, "total": pagination.total, "pages": pagination.pages}})
+
+@bp.get("/courses")
+def courses():
+    page = max(request.args.get("page", 1, type=int), 1)
+    per_page = min(max(request.args.get("per_page", 12, type=int), 1), 50)
+    query = Course.query.filter_by(status="published")
+    search = (request.args.get("search") or "").strip()
+    if search:
+        query = query.filter(Course.name.ilike(f"%{search}%"))
+    pagination = query.order_by(Course.sort_order.asc(), Course.id.desc()).paginate(page=page, per_page=per_page, error_out=False)
+    return jsonify({"success": True, "data": [course_json(c) for c in pagination.items],
+                    "pagination": {"page": page, "per_page": per_page, "total": pagination.total, "pages": pagination.pages}})
+
+@bp.get("/courses/<slug>")
+def course_detail(slug):
+    course = Course.query.filter_by(slug=slug, status="published").first()
+    if not course:
+        return error("Course not found.", 404)
+    return jsonify({"success": True, "data": course_detail_json(course)})
+
+@bp.post("/course-enquiries")
+@limiter.limit("10 per hour")
+def course_enquiry():
+    data = request.get_json(silent=True) or {}
+    required = ["name", "email"]
+    if any(not str(data.get(k, "")).strip() for k in required):
+        return error("Name and email are required.")
+    course = None
+    if data.get("course_id"):
+        course = db.session.get(Course, data["course_id"])
+        if not course or course.status != "published":
+            return error("Selected course is not available.", 404)
+    enquiry = CourseEnquiry(course=course, name=data["name"].strip(), email=data["email"].strip().lower(),
+                            phone=(data.get("phone") or "").strip(), message=(data.get("message") or "").strip())
+    db.session.add(enquiry)
+    db.session.commit()
+    return jsonify({"success": True, "message": "Enquiry received.", "id": enquiry.id}), 201
+
+@bp.post("/contact-enquiries")
+@limiter.limit("10 per hour")
+def contact_enquiry():
+    data = request.get_json(silent=True) or {}
+    if not all(str(data.get(k, "")).strip() for k in ("name", "email", "message")):
+        return error("Name, email and message are required.")
+    enquiry = CourseEnquiry(name=data["name"].strip(), email=data["email"].strip().lower(),
+                            phone=(data.get("phone") or "").strip(), message=data["message"].strip(),
+                            enquiry_type="contact")
+    db.session.add(enquiry)
+    db.session.commit()
+    return jsonify({"success": True, "message": "Message received.", "id": enquiry.id}), 201

@@ -1,0 +1,212 @@
+from datetime import datetime, timedelta, timezone
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import jwt_required, get_jwt_identity
+from ..extensions import db
+from ..models import (User, Enrolment, OnlineTest, TestQuestion, TestAttempt,
+                      TestAnswer, TestResult, MemberProfile, FavouriteCourse, Course,
+                      CourseMeeting, Payment)
+from ..security import roles_required
+from ..utils import error
+
+bp = Blueprint("member", __name__)
+
+@bp.get("/courses")
+@roles_required("member", "admin")
+def my_courses():
+    user_id = int(get_jwt_identity())
+    rows = Enrolment.query.filter_by(user_id=user_id, status="active").all()
+    return jsonify({"success": True, "data": [{"course_id": e.course_id, "name": e.course.name, "slug": e.course.slug} for e in rows]})
+
+@bp.get("/tests")
+@roles_required("member", "admin")
+def available_tests():
+    tests = OnlineTest.query.filter_by(status="published").all()
+    return jsonify({"success": True, "data": [{"id": t.id, "name": t.name, "description": t.description,
+                    "duration_minutes": t.duration_minutes, "total_questions": t.total_questions} for t in tests]})
+
+@bp.post("/tests/<int:test_id>/attempts")
+@roles_required("member", "admin")
+def start_attempt(test_id):
+    test = db.session.get(OnlineTest, test_id)
+    if not test or test.status != "published":
+        return error("Test is not available.", 404)
+    user_id = int(get_jwt_identity())
+    now = datetime.now(timezone.utc)
+    active_attempt = TestAttempt.query.filter_by(user_id=user_id, test_id=test.id, status="in_progress").first()
+    if active_attempt:
+        if now <= active_attempt.deadline_at:
+            return error("A test attempt is already in progress.", 409)
+        active_attempt.status = "expired"
+        db.session.flush()
+    attempt = TestAttempt(user_id=user_id, test_id=test.id, started_at=now,
+                          deadline_at=now + timedelta(minutes=test.duration_minutes))
+    db.session.add(attempt)
+    db.session.flush()
+    questions = TestQuestion.query.filter_by(test_id=test.id, status="active").order_by(TestQuestion.sort_order.asc()).all()
+    db.session.commit()
+    # Deliberately omit correct_option, positive_mark and negative_mark.
+    return jsonify({"success": True, "attempt": {"id": attempt.id, "deadline_at": attempt.deadline_at.isoformat()},
+                    "questions": [{"id": q.id, "question_text": q.question_text, "option_a": q.option_a,
+                                   "option_b": q.option_b, "option_c": q.option_c, "option_d": q.option_d} for q in questions]}), 201
+
+@bp.put("/attempts/<int:attempt_id>/answers/<int:question_id>")
+@roles_required("member", "admin")
+def save_answer(attempt_id, question_id):
+    attempt = db.session.get(TestAttempt, attempt_id)
+    user_id = int(get_jwt_identity())
+    if not attempt or attempt.user_id != user_id:
+        return error("Attempt not found.", 404)
+    now = datetime.now(timezone.utc)
+    if attempt.status != "in_progress" or now > attempt.deadline_at:
+        return error("Attempt is no longer active.", 409)
+    question = db.session.get(TestQuestion, question_id)
+    if not question or question.test_id != attempt.test_id:
+        return error("Question does not belong to this test.", 404)
+    selected = (request.get_json(silent=True) or {}).get("selected_option", "").upper()
+    if selected not in {"A", "B", "C", "D"}:
+        return error("selected_option must be A, B, C or D.")
+    answer = TestAnswer.query.filter_by(attempt_id=attempt.id, question_id=question.id).first()
+    if answer:
+        answer.selected_option = selected
+        answer.answered_at = now
+    else:
+        db.session.add(TestAnswer(attempt_id=attempt.id, question_id=question.id, selected_option=selected))
+    db.session.commit()
+    return jsonify({"success": True, "message": "Answer saved."})
+
+@bp.post("/attempts/<int:attempt_id>/submit")
+@roles_required("member", "admin")
+def submit_attempt(attempt_id):
+    attempt = db.session.get(TestAttempt, attempt_id)
+    user_id = int(get_jwt_identity())
+    if not attempt or attempt.user_id != user_id:
+        return error("Attempt not found.", 404)
+    existing = TestResult.query.filter_by(attempt_id=attempt.id).first()
+    if existing:
+        return jsonify({"success": True, "result": {"score": str(existing.score), "passed": existing.passed}})
+    if attempt.status != "in_progress":
+        return error("Attempt cannot be submitted.", 409)
+    now = datetime.now(timezone.utc)
+    if now > attempt.deadline_at:
+        attempt.status = "expired"
+        db.session.commit()
+        return error("Attempt deadline has passed.", 409)
+    answers = {a.question_id: a.selected_option for a in TestAnswer.query.filter_by(attempt_id=attempt.id).all()}
+    questions = TestQuestion.query.filter_by(test_id=attempt.test_id, status="active").all()
+    from decimal import Decimal
+    score, correct, wrong = Decimal("0"), 0, 0
+    for q in questions:
+        selected = answers.get(q.id)
+        if not selected:
+            continue
+        if selected == q.correct_option:
+            score += Decimal(q.positive_mark or 0)
+            correct += 1
+        else:
+            score -= Decimal(q.negative_mark or 0)
+            wrong += 1
+    unanswered = max(len(questions) - correct - wrong, 0)
+    test = attempt.test
+    result = TestResult(attempt_id=attempt.id, score=score, correct_count=correct, wrong_count=wrong,
+                        unanswered_count=unanswered, passed=score >= Decimal(test.pass_marks or 0))
+    attempt.status, attempt.submitted_at = "submitted", now
+    db.session.add(result)
+    db.session.commit()
+    return jsonify({"success": True, "result": {"score": str(score), "correct_count": correct,
+                    "wrong_count": wrong, "unanswered_count": unanswered, "passed": result.passed}})
+
+
+@bp.route("/profile", methods=["GET", "PATCH"])
+@roles_required("member", "admin")
+def profile():
+    user = db.session.get(User, int(get_jwt_identity()))
+    row = MemberProfile.query.filter_by(user_id=user.id).first()
+    if request.method == "GET":
+        return jsonify({"success": True, "data": {
+            "full_name": user.full_name, "email": user.email, "phone": user.phone,
+            "gender": row.gender if row else None, "language": row.language if row else None,
+            "country": row.country if row else None, "profile_image": row.profile_image if row else None}})
+    data = request.get_json(silent=True) or {}
+    if "full_name" in data:
+        user.full_name = str(data["full_name"]).strip()
+    if "phone" in data:
+        user.phone = str(data["phone"]).strip()
+    if not row:
+        row = MemberProfile(user_id=user.id)
+        db.session.add(row)
+    for field in ("gender", "language", "country", "profile_image"):
+        if field in data:
+            setattr(row, field, str(data[field]).strip())
+    db.session.commit()
+    return jsonify({"success": True, "message": "Profile updated."})
+
+
+@bp.route("/courses/<int:course_id>/favourite", methods=["POST", "DELETE"])
+@roles_required("member", "admin")
+def favourite_course(course_id):
+    user_id = int(get_jwt_identity())
+    course = db.session.get(Course, course_id)
+    if not course:
+        return error("Course not found.", 404)
+    row = FavouriteCourse.query.filter_by(user_id=user_id, course_id=course_id).first()
+    if request.method == "DELETE":
+        if row:
+            db.session.delete(row)
+            db.session.commit()
+        return jsonify({"success": True, "message": "Favourite removed."})
+    if not row:
+        db.session.add(FavouriteCourse(user_id=user_id, course_id=course_id))
+        db.session.commit()
+    return jsonify({"success": True, "message": "Course added to favourites."}), 201
+
+
+@bp.post("/courses/<int:course_id>/purchase")
+@roles_required("member", "admin")
+def purchase_course(course_id):
+    course = db.session.get(Course, course_id)
+    if not course or course.status != "published":
+        return error("Course is not available.", 404)
+    user_id = int(get_jwt_identity())
+    existing = Payment.query.filter_by(user_id=user_id, course_id=course_id, status="pending").first()
+    if existing:
+        return jsonify({"success": True, "data": {"payment_id": existing.id,
+                        "amount": str(existing.amount), "currency": existing.currency,
+                        "status": existing.status}})
+    payment = Payment(user_id=user_id, course_id=course_id, provider="unconfigured",
+                      amount=course.final_price, currency="INR", status="pending")
+    db.session.add(payment)
+    db.session.commit()
+    return jsonify({"success": True, "data": {"payment_id": payment.id,
+                    "amount": str(payment.amount), "currency": payment.currency,
+                    "status": payment.status,
+                    "message": "Pending payment. Server-side provider verification is required before enrolment."}}), 201
+
+
+@bp.get("/courses/<int:course_id>/meetings")
+@roles_required("member", "admin")
+def course_meetings(course_id):
+    user_id = int(get_jwt_identity())
+    enrolled = Enrolment.query.filter_by(user_id=user_id, course_id=course_id, status="active").first()
+    if not enrolled:
+        return error("Active enrolment is required.", 403)
+    rows = CourseMeeting.query.filter_by(course_id=course_id, status="active").all()
+    return jsonify({"success": True, "data": [{"id": x.id, "title": x.title,
+                    "meeting_url": x.meeting_url, "start_at": x.start_at.isoformat() if x.start_at else None,
+                    "end_at": x.end_at.isoformat() if x.end_at else None,
+                    "access_notes": x.access_notes} for x in rows]})
+
+
+@bp.get("/attempts/<int:attempt_id>/result")
+@roles_required("member", "admin")
+def attempt_result(attempt_id):
+    attempt = db.session.get(TestAttempt, attempt_id)
+    user_id = int(get_jwt_identity())
+    if not attempt or attempt.user_id != user_id:
+        return error("Attempt not found.", 404)
+    result = TestResult.query.filter_by(attempt_id=attempt.id).first()
+    if not result:
+        return error("Result is not available yet.", 404)
+    return jsonify({"success": True, "data": {"attempt_id": attempt.id,
+                    "score": str(result.score), "correct_count": result.correct_count,
+                    "wrong_count": result.wrong_count, "unanswered_count": result.unanswered_count,
+                    "passed": result.passed, "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None}})
