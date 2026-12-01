@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api";
+import ContentEmptyPreview from "../components/ContentEmptyPreview";
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState([]);
@@ -46,7 +47,10 @@ export default function Teachers() {
               ))}
             </div>
           ) : (
-            <p className="content-state">Teacher profiles will be available soon.</p>
+            <ContentEmptyPreview
+              image="/legacy-assets/admin-media/teacher_images/large/teacher_5.jpg"
+              message="Teacher profiles will be available soon."
+            />
           )}
         </div>
       </section>

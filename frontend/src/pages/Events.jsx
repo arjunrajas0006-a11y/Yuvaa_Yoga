@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api";
+import ContentEmptyPreview from "../components/ContentEmptyPreview";
 
 export default function Events() {
   const [events, setEvents] = useState([]);
@@ -43,7 +44,10 @@ export default function Events() {
               ))}
             </div>
           ) : (
-            <p className="content-state">No events are scheduled yet. Please check back soon.</p>
+            <ContentEmptyPreview
+              image="/img/gallery/1.jpg"
+              message="No events are scheduled yet. Please check back soon."
+            />
           )}
         </div>
       </section>

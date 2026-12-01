@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api";
+import ContentEmptyPreview from "../components/ContentEmptyPreview";
 
 export default function Courses() {
   const [courses, setCourses] = useState([]);
@@ -49,7 +50,10 @@ export default function Courses() {
               ))}
             </div>
           ) : (
-            <p className="content-state">No published courses are available yet. Please check back soon.</p>
+            <ContentEmptyPreview
+              image="/img/service/3.jpg"
+              message="No published courses are available yet. Please check back soon."
+            />
           )}
         </div>
       </section>
