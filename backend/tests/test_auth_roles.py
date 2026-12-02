@@ -2,7 +2,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import CourseCategory, Role, User
+from app.models import Course, CourseCategory, CourseEnquiry, Event, OnlineTest, Payment, Role, Teacher, TestQuestion as Question, User
 from app.config import Config
 
 
@@ -195,3 +195,132 @@ def test_admin_can_create_course_with_full_detail_fields(test_app):
     assert article_response.status_code == 201
     article_list = client.get("/api/v1/admin/content/articles", headers=headers)
     assert article_list.get_json()["data"][0]["slug"] == "yoga-journal-feature"
+
+
+def test_admin_dashboard_reports_real_counts_activity_and_payment_requests(test_app):
+    app = test_app
+    with app.app_context():
+        member_role = Role.query.filter_by(name="member").one()
+        member = User(full_name="Yoga Member", email="member@example.com", role=member_role)
+        member.set_password("MemberPassword123")
+        course = Course(name="Yoga Basics", slug="yoga-basics", status="published")
+        teacher = Teacher(name="Yoga Teacher", slug="yoga-teacher", status="active")
+        event = Event(name="Yoga Workshop", slug="yoga-workshop", status="published")
+        db.session.add_all([member, course, teacher, event])
+        db.session.flush()
+        db.session.add(CourseEnquiry(name="Interested Student", email="student@example.com", message="Course details"))
+        db.session.add(Payment(
+            user_id=member.id,
+            course_id=course.id,
+            provider="unconfigured",
+            amount=100,
+            status="pending",
+        ))
+        db.session.commit()
+
+    client = app.test_client()
+    login = client.post("/api/v1/auth/login", json={
+        "email": "admin@example.com",
+        "password": "TestPassword123",
+    })
+    headers = {"Authorization": f"Bearer {login.get_json()['access_token']}"}
+    response = client.get("/api/v1/admin/dashboard", headers=headers)
+
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["members"] == 1
+    assert data["published_courses"] == 1
+    assert data["published_events"] == 1
+    assert data["active_teachers"] == 1
+    assert len(data["monthly_enquiries"]) == 12
+    assert len(data["yearly_members"]) == 5
+    assert sum(item["count"] for item in data["monthly_enquiries"]) == 1
+    assert data["recent_payments"][0]["billing_name"] == "Yoga Member"
+    assert data["recent_payments"][0]["course"] == "Yoga Basics"
+    assert data["recent_payments"][0]["status"] == "pending"
+
+
+def test_admin_enquiry_workflow_returns_contact_details_and_preserves_notes(test_app):
+    with test_app.app_context():
+        enquiry = CourseEnquiry(
+            name="Interested Student",
+            email="student@example.com",
+            phone="+1 555 0100",
+            message="Please send the next course dates.",
+            enquiry_type="contact",
+            admin_notes="Call after 5 PM.",
+        )
+        db.session.add(enquiry)
+        db.session.commit()
+        enquiry_id = enquiry.id
+
+    client = test_app.test_client()
+    login = client.post("/api/v1/auth/login", json={
+        "email": "admin@example.com",
+        "password": "TestPassword123",
+    })
+    headers = {"Authorization": f"Bearer {login.get_json()['access_token']}"}
+
+    listed = client.get("/api/v1/admin/enquiries", headers=headers)
+    assert listed.status_code == 200
+    item = next(row for row in listed.get_json()["data"] if row["id"] == enquiry_id)
+    assert item["email"] == "student@example.com"
+    assert item["message"] == "Please send the next course dates."
+    assert item["admin_notes"] == "Call after 5 PM."
+
+    updated = client.patch(f"/api/v1/admin/enquiries/{enquiry_id}", headers=headers, json={
+        "status": "contacted",
+        "admin_notes": "Sent the next course dates.",
+    })
+    assert updated.status_code == 200
+    refreshed = client.get("/api/v1/admin/enquiries", headers=headers)
+    updated_item = next(row for row in refreshed.get_json()["data"] if row["id"] == enquiry_id)
+    assert updated_item["status"] == "contacted"
+    assert updated_item["admin_notes"] == "Sent the next course dates."
+
+
+def test_member_can_resume_a_test_attempt_with_saved_answers(test_app):
+    with test_app.app_context():
+        test = OnlineTest(
+            name="Yoga Foundations",
+            duration_minutes=30,
+            status="published",
+        )
+        db.session.add(test)
+        db.session.flush()
+        question = Question(
+            test_id=test.id,
+            question_text="Which practice focuses on breath?",
+            option_a="Asana",
+            option_b="Pranayama",
+            correct_option="B",
+            status="active",
+        )
+        db.session.add(question)
+        db.session.commit()
+        test_id, question_id = test.id, question.id
+
+    client = test_app.test_client()
+    registration = client.post("/api/v1/auth/register", json={
+        "full_name": "Yoga Member",
+        "email": "learner@example.com",
+        "password": "LearnerPassword123",
+    })
+    headers = {"Authorization": f"Bearer {registration.get_json()['access_token']}"}
+
+    started = client.post(f"/api/v1/member/tests/{test_id}/attempts", headers=headers)
+    assert started.status_code == 201
+    attempt_id = started.get_json()["attempt"]["id"]
+    saved = client.put(
+        f"/api/v1/member/attempts/{attempt_id}/answers/{question_id}",
+        headers=headers,
+        json={"selected_option": "B"},
+    )
+    assert saved.status_code == 200
+
+    resumed = client.post(f"/api/v1/member/tests/{test_id}/attempts", headers=headers)
+    assert resumed.status_code == 200
+    resumed_data = resumed.get_json()
+    assert resumed_data["resumed"] is True
+    assert resumed_data["attempt"]["id"] == attempt_id
+    assert resumed_data["answers"] == [{"question_id": question_id, "selected_option": "B"}]

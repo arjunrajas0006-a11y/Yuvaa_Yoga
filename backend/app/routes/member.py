@@ -10,6 +10,12 @@ from ..utils import error
 
 bp = Blueprint("member", __name__)
 
+def _utc_datetime(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 @bp.get("/courses")
 @roles_required("member", "admin")
 def my_courses():
@@ -34,8 +40,17 @@ def start_attempt(test_id):
     now = datetime.now(timezone.utc)
     active_attempt = TestAttempt.query.filter_by(user_id=user_id, test_id=test.id, status="in_progress").first()
     if active_attempt:
-        if now <= active_attempt.deadline_at:
-            return error("A test attempt is already in progress.", 409)
+        if now <= _utc_datetime(active_attempt.deadline_at):
+            questions = TestQuestion.query.filter_by(test_id=test.id, status="active").order_by(TestQuestion.sort_order.asc()).all()
+            answers = TestAnswer.query.filter_by(attempt_id=active_attempt.id).all()
+            return jsonify({
+                "success": True,
+                "resumed": True,
+                "attempt": {"id": active_attempt.id, "deadline_at": _utc_datetime(active_attempt.deadline_at).isoformat()},
+                "questions": [{"id": q.id, "question_text": q.question_text, "option_a": q.option_a,
+                               "option_b": q.option_b, "option_c": q.option_c, "option_d": q.option_d} for q in questions],
+                "answers": [{"question_id": answer.question_id, "selected_option": answer.selected_option} for answer in answers],
+            })
         active_attempt.status = "expired"
         db.session.flush()
     attempt = TestAttempt(user_id=user_id, test_id=test.id, started_at=now,
@@ -45,9 +60,11 @@ def start_attempt(test_id):
     questions = TestQuestion.query.filter_by(test_id=test.id, status="active").order_by(TestQuestion.sort_order.asc()).all()
     db.session.commit()
     # Deliberately omit correct_option, positive_mark and negative_mark.
-    return jsonify({"success": True, "attempt": {"id": attempt.id, "deadline_at": attempt.deadline_at.isoformat()},
+    return jsonify({"success": True, "resumed": False,
+                    "attempt": {"id": attempt.id, "deadline_at": attempt.deadline_at.isoformat()},
                     "questions": [{"id": q.id, "question_text": q.question_text, "option_a": q.option_a,
-                                   "option_b": q.option_b, "option_c": q.option_c, "option_d": q.option_d} for q in questions]}), 201
+                                   "option_b": q.option_b, "option_c": q.option_c, "option_d": q.option_d} for q in questions],
+                    "answers": []}), 201
 
 @bp.put("/attempts/<int:attempt_id>/answers/<int:question_id>")
 @roles_required("member", "admin")
@@ -57,7 +74,7 @@ def save_answer(attempt_id, question_id):
     if not attempt or attempt.user_id != user_id:
         return error("Attempt not found.", 404)
     now = datetime.now(timezone.utc)
-    if attempt.status != "in_progress" or now > attempt.deadline_at:
+    if attempt.status != "in_progress" or now > _utc_datetime(attempt.deadline_at):
         return error("Attempt is no longer active.", 409)
     question = db.session.get(TestQuestion, question_id)
     if not question or question.test_id != attempt.test_id:
@@ -87,7 +104,7 @@ def submit_attempt(attempt_id):
     if attempt.status != "in_progress":
         return error("Attempt cannot be submitted.", 409)
     now = datetime.now(timezone.utc)
-    if now > attempt.deadline_at:
+    if now > _utc_datetime(attempt.deadline_at):
         attempt.status = "expired"
         db.session.commit()
         return error("Attempt deadline has passed.", 409)

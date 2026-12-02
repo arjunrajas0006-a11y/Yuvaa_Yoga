@@ -202,7 +202,7 @@ def enquiries():
     rows = CourseEnquiry.query.order_by(CourseEnquiry.id.desc()).limit(200).all()
     return jsonify({"success": True, "data": [{"id": x.id, "name": x.name, "email": x.email, "phone": x.phone,
                     "message": x.message, "type": x.enquiry_type, "status": x.status,
-                    "course": x.course.name if x.course else None} for x in rows]})
+                    "admin_notes": x.admin_notes, "course": x.course.name if x.course else None} for x in rows]})
 
 @bp.patch("/enquiries/<int:enquiry_id>")
 @roles_required("admin")

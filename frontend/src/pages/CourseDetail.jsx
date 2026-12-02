@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import api from "../api";
 
-export default function CourseDetail({ user }) {
+export default function CourseDetail({ user, authLoading = false }) {
   const { slug } = useParams();
+  const location = useLocation();
+  const returnToCourse = { from: { pathname: location.pathname } };
   const [course, setCourse] = useState(null);
   const [message, setMessage] = useState("");
   const [pageError, setPageError] = useState("");
@@ -103,20 +105,29 @@ export default function CourseDetail({ user }) {
               <p>{course.inclusions}</p>
             </section>}
             {course.video_url && <a className="button course-video-link" href={course.video_url} target="_blank" rel="noopener noreferrer">Watch course introduction</a>}
-            {user && <div className="course-member-actions">
+          {user?.role === "member" && <div className="course-member-actions">
               {actionError && <p className="error">{actionError}</p>}
-              <button type="button" className="outline" onClick={toggleFavourite}>{favourite ? "Remove saved course" : "Save course"}</button>
+            <button type="button" className="outline" aria-pressed={favourite} onClick={toggleFavourite}>{favourite ? "Remove saved course" : "Save course"}</button>
               <button type="button" className="button" onClick={requestEnrolment} disabled={purchasePending}>
                 {purchasePending ? "Payment pending" : "Request enrolment"}
               </button>
-              {purchasePending && <p className="muted">Payment processing is not configured yet. Access is not granted until payment is verified.</p>}
+            {purchasePending && <p className="muted" role="status">Your request is recorded. Payment processing is not configured yet, so course access is not granted until payment is verified. Contact us for current booking arrangements.</p>}
             </div>}
+          {!user && !authLoading && <div className="course-member-signin">
+            <p className="eyebrow">MEMBER ENROLMENT</p>
+            <h2>Continue with a member account</h2>
+            <p>Sign in or create an account to save this course and request enrolment. You can still send the course enquiry form without signing in.</p>
+            <div className="course-member-signin-actions">
+              <Link className="button" to="/login" state={returnToCourse}>Sign in to continue</Link>
+              <Link className="text-link" to="/register" state={returnToCourse}>Create member account</Link>
+            </div>
+          </div>}
           </div>
           <div className="enquiry-form">
             <form className="auth-card" onSubmit={enquire}>
               <h2>Course enquiry</h2>
-              {message && <p className="success">{message}</p>}
-              {enquiryError && <p className="error">{enquiryError}</p>}
+            {message && <p className="success" role="status">{message}</p>}
+            {enquiryError && <p className="error" role="alert">{enquiryError}</p>}
               <label>Name <input name="name" required defaultValue={user?.full_name || ""} /></label>
               <label>Email <input type="email" name="email" required defaultValue={user?.email || ""} /></label>
               <label>Phone <input name="phone" /></label>

@@ -135,7 +135,7 @@ const workflowGuidanceByResource = {
   courses: "Create a course category first, complete the programme details, set it to published, then check it on the public Courses page.",
   categories: "Create course categories before assigning them to courses. Categories should be active to appear on published course cards.",
   members: "Review member records here. New member accounts are created through Register; administrator accounts are provisioned separately.",
-  enquiries: "Open each new enquiry, follow up with the visitor, and update its status and admin notes.",
+  enquiries: "Open an enquiry to review the contact details and message, follow up with the visitor, then record the outcome and update its status.",
   tests: "Create the test first, add its questions from the list, then publish the test when it is ready for members.",
   questions: "Choose an online test, add its questions and answer options, and keep each question active when it should be included.",
   "gallery-categories": "Create and publish a gallery category before adding images to it.",
@@ -348,6 +348,7 @@ export default function Admin() {
                 {editing && <button type="button" className="outline" onClick={() => { setEditing(null); setFormValues({}); }}>Cancel edit</button>}
               </div>
               {descriptionsByResource[active.key] && <p className="admin-help">{descriptionsByResource[active.key]}</p>}
+              {active.key === "enquiries" && editing && <EnquiryRecord enquiry={editing} />}
               {active.key === "questions" && <p className="admin-help">For test: {selectedTest?.name || "Select a test from the list first."}</p>}
               {active.key === "questions" && !selectedTest ? (
                 <p className="muted">Choose Questions from an online test record to manage its questions.</p>
@@ -388,15 +389,20 @@ export default function Admin() {
                   <div className="admin-row-info">
                     <strong>{row.name || row.title || row.full_name || row.email || `Record #${row.id}`}</strong>
                     <span>#{row.id}{row.status ? ` | ${row.status}` : ""}</span>
+                    {active.key === "enquiries" && <div className="admin-enquiry-summary">
+                      <span>{row.type === "contact" ? "Contact enquiry" : "Course enquiry"}{row.course ? ` · ${row.course}` : ""}</span>
+                      <a href={`mailto:${row.email}`}>{row.email}</a>
+                      {row.message && <p>{row.message}</p>}
+                    </div>}
                   </div>
                   <div className="admin-row-actions">
                     {active.key === "tests" && <button type="button" className="outline" onClick={() => { setSelectedTest(row); setActive(resources.find(resource => resource.key === "questions")); }}>Questions</button>}
-                    {active.editable !== false && <button type="button" className="outline" onClick={() => editRow(row)}>Edit</button>}
+                    {active.editable !== false && <button type="button" className="outline" onClick={() => editRow(row)}>{active.key === "enquiries" ? "Follow up" : "Edit"}</button>}
                     {active.deletable !== false && <button type="button" className="danger" disabled={saving} onClick={() => remove(row)}>Disable</button>}
                   </div>
                 </article>
               ))}
-              {!loading && !visibleRows.length && <p className="admin-empty">No matching records. Create one using the form.</p>}
+              {!loading && !visibleRows.length && <p className="admin-empty">{active.key === "enquiries" ? "No matching enquiries. New contact and course submissions will appear here." : "No matching records. Create one using the form."}</p>}
             </div>
           </div>
             </>
@@ -404,6 +410,21 @@ export default function Admin() {
         </div>
       </section>
     </main>
+  );
+}
+
+function EnquiryRecord({ enquiry }) {
+  return (
+    <section className="admin-enquiry-record" aria-labelledby="admin-enquiry-record-title">
+      <p className="eyebrow">VISITOR MESSAGE</p>
+      <h3 id="admin-enquiry-record-title">{enquiry.name}</h3>
+      <div className="admin-enquiry-contact">
+        <a href={`mailto:${enquiry.email}`}>{enquiry.email}</a>
+        {enquiry.phone && <a href={`tel:${enquiry.phone}`}>{enquiry.phone}</a>}
+        {enquiry.course && <span>Course: {enquiry.course}</span>}
+      </div>
+      <p className="admin-enquiry-message">{enquiry.message || "No message was included."}</p>
+    </section>
   );
 }
 

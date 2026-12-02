@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 import api from "../api";
+
+const profileFields = [
+  ["full_name", "Full name", "text"],
+  ["email", "Email address", "email"],
+  ["phone", "Phone number", "tel"],
+  ["gender", "Gender", "text"],
+  ["language", "Preferred language", "text"],
+  ["country", "Country", "text"],
+  ["profile_image", "Profile image path", "text"],
+];
 
 export default function Profile() {
   const [values, setValues] = useState(null);
@@ -28,21 +40,36 @@ export default function Profile() {
     }
   }
 
-  if (!values) return <main className="section page">{error ? <p className="error">{error}</p> : <p className="muted">Loading profile…</p>}</main>;
+  if (!values) return <main className="section page"><div className="container">
+    {error ? <p className="error" role="alert">{error}</p> : <p className="muted" role="status">Loading your profile…</p>}
+    <Link className="member-back-link" to="/dashboard"><ArrowLeft size={16} aria-hidden="true" /> Back to my dashboard</Link>
+  </div></main>;
   return (
-    <main className="auth-wrap">
-      <form className="auth-card" onSubmit={save}>
-        <p className="eyebrow">MEMBER PROFILE</p><h1>Your details</h1>
-        {message && <p className="success">{message}</p>}
-        {error && <p className="error">{error}</p>}
-        {["full_name", "email", "phone", "gender", "language", "country", "profile_image"].map(field => (
-          <label key={field}>{field.replaceAll("_", " ")}
-            <input value={values[field] || ""} readOnly={field === "email"}
-              onChange={e => setValues(previous => ({ ...previous, [field]: e.target.value }))} />
-          </label>
-        ))}
-        <button className="button" type="submit" disabled={saving}>{saving ? "Saving..." : "Save profile"}</button>
-      </form>
+    <main className="page profile-page">
+      <section className="section page-header"><div className="container">
+        <p className="eyebrow">MEMBER ACCOUNT</p>
+        <h1>Your profile</h1>
+        <p>Keep your contact details and learning preferences up to date.</p>
+        <Link className="member-back-link" to="/dashboard"><ArrowLeft size={16} aria-hidden="true" /> Back to my dashboard</Link>
+      </div></section>
+      <section className="section"><div className="container">
+        <form className="auth-card profile-card" onSubmit={save}>
+          {message && <p className="success" role="status">{message}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          {profileFields.map(([field, label, type]) => (
+            <label key={field}>{label}
+              <input name={field} type={type} autoComplete={field === "full_name" ? "name" : field === "email" ? "email" : field === "phone" ? "tel" : undefined}
+                value={values[field] || ""} readOnly={field === "email"}
+                onChange={e => setValues(previous => ({ ...previous, [field]: e.target.value }))} />
+              {field === "email" && <small>Email changes must be handled by the site team.</small>}
+            </label>
+          ))}
+          <div className="profile-form-actions">
+            <button className="button" type="submit" disabled={saving}>{saving ? "Saving changes..." : "Save profile"}</button>
+            <Link className="outline" to="/dashboard">Cancel</Link>
+          </div>
+        </form>
+      </div></section>
     </main>
   );
 }
