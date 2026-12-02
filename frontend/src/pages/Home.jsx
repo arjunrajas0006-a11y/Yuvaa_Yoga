@@ -1,22 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api";
+import programmes from "../data/programmes";
 
 const screenImages = [3, 2, 1, 4].map(n => `/img/screen/${n}.jpeg`);
-
-const courses = [
-  { img: "/img/home/1.jpg", title: "MSc In Yoga (lateral entry)", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "P.G Diploma in Yoga", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Diploma in Yoga", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Certificate in Yoga", link: "/courses" },
-  { img: "/img/home/40.jpg", title: "RYS 300 Hrs Yoga Certification", link: "/courses" },
-  { img: "/img/home/41.jpg", title: "RYS 200 Hrs Yoga Certification", link: "/courses" },
-  { img: "/img/home/42.jpg", title: "Pre-Natal Yoga Certificate", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Sports Yoga", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Dual Certificate Program", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Children's Yoga (RCYT)", link: "/courses" },
-  { img: "/img/home/1.jpg", title: "Ayurveda & Yoga Course", link: "/courses" },
-];
 
 const recent = [
   { img: "/img/resources/1.jpg", title: "VI th International Yoga Championship", link: "#" },
@@ -64,7 +51,7 @@ export default function Home() {
   }, []);
   const featuredCourses = data.featured_courses?.length
     ? data.featured_courses.map(course => ({ img: course.image_path || "/img/home/1.jpg", title: course.name, link: `/courses/${course.slug}` }))
-    : courses;
+    : programmes.map(programme => ({ img: programme.image, title: programme.title, link: "/courses" }));
   const heroImage = data.sliders?.[0]?.image_path || "/img/slider/01/1.jpg";
   function scrollCourses(direction) {
     coursesTrackRef.current?.scrollBy({

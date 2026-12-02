@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api";
+import AdminDashboard from "./AdminDashboard";
 
 const resources = [
   { key: "courses", label: "Courses", endpoint: "/admin/courses" },
@@ -31,8 +32,6 @@ const resourceGroups = [
     resources: ["events", "sliders", "gallery-categories", "gallery-items", "video-categories", "videos", "downloads", "testimonials", "articles", "partners"],
   },
 ];
-const overviewResourceByStat = { courses: "courses", members: "members", new_enquiries: "enquiries" };
-
 const fieldsByResource = {
   courses: [
     ["name", "Name"], ["slug", "Slug"], ["code", "Code"], ["category_id", "Category"],
@@ -132,6 +131,20 @@ const descriptionsByResource = {
   downloads: "Use a public URL or a file path served by the site.",
   articles: "Published press articles appear on the public blog page.",
 };
+const workflowGuidanceByResource = {
+  courses: "Create a course category first, complete the programme details, set it to published, then check it on the public Courses page.",
+  categories: "Create course categories before assigning them to courses. Categories should be active to appear on published course cards.",
+  members: "Review member records here. New member accounts are created through Register; administrator accounts are provisioned separately.",
+  enquiries: "Open each new enquiry, follow up with the visitor, and update its status and admin notes.",
+  tests: "Create the test first, add its questions from the list, then publish the test when it is ready for members.",
+  questions: "Choose an online test, add its questions and answer options, and keep each question active when it should be included.",
+  "gallery-categories": "Create and publish a gallery category before adding images to it.",
+  "gallery-items": "Choose a gallery category, add a valid site image path, publish the item, and verify it on Gallery.",
+  "video-categories": "Create and publish a video category before adding videos.",
+  videos: "Choose a video category, add a valid YouTube URL, publish the video, and verify it on Resources.",
+  teachers: "Set a teacher to active when their profile should appear on the public Teachers page.",
+  events: "Publish an event when it is ready to appear on the public Events page.",
+};
 
 function toLocalDateTime(value) {
   if (!value) return "";
@@ -141,13 +154,12 @@ function toLocalDateTime(value) {
 }
 
 export default function Admin() {
-  const [active, setActive] = useState(resources[0]);
+  const [active, setActive] = useState({ key: "dashboard", label: "Dashboard" });
   const [selectedTest, setSelectedTest] = useState(null);
   const [rows, setRows] = useState([]);
   const [editing, setEditing] = useState(null);
   const [formValues, setFormValues] = useState({});
   const [lookups, setLookups] = useState({ courseCategories: [], galleryCategories: [], videoCategories: [] });
-  const [stats, setStats] = useState(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -176,7 +188,7 @@ export default function Admin() {
     setSearch("");
     setMessage("");
     setError("");
-    if (active.key !== "questions" || selectedTest) load();
+    if (active.key !== "dashboard" && (active.key !== "questions" || selectedTest)) load();
   }, [active.key, selectedTest]);
 
   useEffect(() => {
@@ -185,15 +197,13 @@ export default function Admin() {
       api.get("/admin/categories"),
       api.get("/admin/content/gallery-categories"),
       api.get("/admin/content/video-categories"),
-      api.get("/admin/dashboard"),
-    ]).then(([courseCategories, galleryCategories, videoCategories, dashboard]) => {
+    ]).then(([courseCategories, galleryCategories, videoCategories]) => {
       if (cancelled) return;
       setLookups({
         courseCategories: courseCategories.data.data || [],
         galleryCategories: galleryCategories.data.data || [],
         videoCategories: videoCategories.data.data || [],
       });
-      setStats(dashboard.data.data || null);
     }).catch(e => {
       if (!cancelled) setError(e.response?.data?.message || "Could not load admin overview data.");
     });
@@ -274,40 +284,26 @@ export default function Admin() {
   const visibleRows = rows.filter(row => Object.values(row).some(value =>
     String(value ?? "").toLowerCase().includes(search.toLowerCase())));
   const categoryOptions = lookups[categoryLookupByResource[active.key]] || [];
+  const activeGroup = resourceGroups.find(group => group.resources.includes(active.key));
   return (
     <main className="page admin-page">
       <section className="section page-header">
         <div className="container">
           <p className="eyebrow">ADMINISTRATION</p>
-          <h1>Content Management</h1>
-          <p>Manage the content displayed across the Yuvaa Yoga website.</p>
+          <h1>{active.key === "dashboard" ? "Admin Dashboard" : "Content Management"}</h1>
+          <p>{active.key === "dashboard" ? "Review current website activity and manage the content displayed across Yuvaa Yoga." : "Manage the content displayed across the Yuvaa Yoga website."}</p>
         </div>
       </section>
       <section className="section admin-section">
         <div className="container">
-          {stats && (
-            <div className="stats admin-stats">
-              {Object.entries(stats).map(([key, value]) => {
-                const destination = overviewResourceByStat[key];
-                const content = <>
-                  <strong>{value}</strong>
-                  <span>{key.replaceAll("_", " ")}</span>
-                  {destination && <span className="admin-stat-hint">Open section <span aria-hidden="true">&rarr;</span></span>}
-                </>;
-                return destination ? (
-                  <button
-                    className="stat admin-stat-link"
-                    key={key}
-                    type="button"
-                    onClick={() => setActive(resources.find(resource => resource.key === destination) || resources[0])}
-                    aria-label={`Open ${key.replaceAll("_", " ")} section`}
-                  >{content}</button>
-                ) : (
-                  <div className="stat" key={key}>{content}</div>
-                );
-              })}
-            </div>
-          )}
+          <div className="admin-overview-navigation">
+            <button
+              type="button"
+              className={active.key === "dashboard" ? "active" : ""}
+              aria-pressed={active.key === "dashboard"}
+              onClick={() => setActive({ key: "dashboard", label: "Dashboard" })}
+            >Dashboard overview</button>
+          </div>
           <div className="admin-resource-navigation" aria-label="Content management sections">
             {resourceGroups.map(group => (
               <section className="admin-resource-group" key={group.key} aria-labelledby={`admin-group-${group.key}`}>
@@ -327,8 +323,21 @@ export default function Admin() {
               </section>
             ))}
           </div>
+          {active.key === "dashboard" ? (
+            <AdminDashboard onNavigate={key => setActive(resources.find(resource => resource.key === key) || resources[0])} />
+          ) : (
+            <>
           {message && <p className="success" role="status">{message}</p>}
           {error && <p className="error" role="alert">{error}</p>}
+          <div className="admin-workspace-guide">
+            <div>
+              <p className="eyebrow">{activeGroup?.label || "ADMIN WORKSPACE"} / {active.label}</p>
+              <p>{workflowGuidanceByResource[active.key] || "Create or update the record, publish it when it is ready, then verify the corresponding public page."}</p>
+            </div>
+            <button type="button" className="outline" onClick={() => setActive({ key: "dashboard", label: "Dashboard" })}>
+              Back to dashboard
+            </button>
+          </div>
           <div className="admin-layout" id="admin-workspace">
             <div className="admin-editor">
               <div className="admin-panel-heading">
@@ -390,6 +399,8 @@ export default function Admin() {
               {!loading && !visibleRows.length && <p className="admin-empty">No matching records. Create one using the form.</p>}
             </div>
           </div>
+            </>
+          )}
         </div>
       </section>
     </main>

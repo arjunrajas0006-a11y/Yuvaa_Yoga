@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api";
-import ContentEmptyPreview from "../components/ContentEmptyPreview";
+import programmes from "../data/programmes";
 
 export default function Courses() {
   const [courses, setCourses] = useState([]);
@@ -50,10 +50,26 @@ export default function Courses() {
               ))}
             </div>
           ) : (
-            <ContentEmptyPreview
-              image="/img/service/3.jpg"
-              message="No published courses are available yet. Please check back soon."
-            />
+            <>
+              <p className="content-state">
+                These programme names are listed on the Yuvaa Yoga public website. Contact us to confirm current
+                availability, schedule, eligibility and fees. Published programmes in the admin system will appear
+                here instead of this reference list.
+              </p>
+              <div className="grid">
+                {programmes.map(programme => (
+                  <article key={programme.title} className="course-card">
+                    <img src={programme.image} alt="" className="course-img" loading="lazy" decoding="async" />
+                    <div className="course-body">
+                      <span className="eyebrow">YOGA PROGRAMME</span>
+                      <h3>{programme.title}</h3>
+                      <p>Contact us for current programme details.</p>
+                      <Link to="/contact" className="btn btn-primary">Ask about this programme</Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </section>

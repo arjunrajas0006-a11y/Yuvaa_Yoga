@@ -59,25 +59,35 @@ export default function Dashboard({ user }) {
                 <div>
                   <p className="eyebrow">YOUR YUVAA YOGA SPACE</p>
                   <h2>Keep growing with your practice</h2>
-                  <p>Find a programme, continue your learning, or keep your account details up to date.</p>
+                  <p>Choose a programme, keep your details current, and continue learning from one place.</p>
                 </div>
                 <Link className="button" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
               </div>
 
-              <div className="member-action-grid" aria-label="Member shortcuts">
+              <div className="member-workflow-heading">
+                <div>
+                  <p className="eyebrow">A SIMPLE MEMBER JOURNEY</p>
+                  <h2>Recommended next steps</h2>
+                </div>
+                <p>Follow these steps in any order. Your enrolled courses and meeting links appear below.</p>
+              </div>
+              <div className="member-action-grid" aria-label="Recommended member workflow">
                 <Link className="member-action-card" to="/courses">
+                  <span className="member-step-number">01</span>
                   <span className="member-action-icon"><BookOpen size={21} aria-hidden="true" /></span>
-                  <span className="member-action-copy"><strong>Explore courses</strong><small>Find a programme that fits your goals.</small></span>
-                  <ArrowRight className="member-action-arrow" size={18} aria-hidden="true" />
-                </Link>
-                <Link className="member-action-card" to="/tests">
-                  <span className="member-action-icon"><ClipboardCheck size={21} aria-hidden="true" /></span>
-                  <span className="member-action-copy"><strong>Online tests</strong><small>View available tests and your learning checks.</small></span>
+                  <span className="member-action-copy"><strong>Choose a programme</strong><small>Browse courses, open a programme, and send an enquiry or request enrolment.</small></span>
                   <ArrowRight className="member-action-arrow" size={18} aria-hidden="true" />
                 </Link>
                 <Link className="member-action-card" to="/profile">
+                  <span className="member-step-number">02</span>
                   <span className="member-action-icon"><UserRound size={21} aria-hidden="true" /></span>
-                  <span className="member-action-copy"><strong>Your profile</strong><small>Review and update your account details.</small></span>
+                  <span className="member-action-copy"><strong>Review your profile</strong><small>Keep your contact and account details up to date.</small></span>
+                  <ArrowRight className="member-action-arrow" size={18} aria-hidden="true" />
+                </Link>
+                <Link className="member-action-card" to="/tests">
+                  <span className="member-step-number">03</span>
+                  <span className="member-action-icon"><ClipboardCheck size={21} aria-hidden="true" /></span>
+                  <span className="member-action-copy"><strong>Continue learning</strong><small>Take an available online test or open an enrolled course below.</small></span>
                   <ArrowRight className="member-action-arrow" size={18} aria-hidden="true" />
                 </Link>
               </div>

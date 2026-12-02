@@ -1,10 +1,12 @@
 from flask import Flask, jsonify
 from dotenv import load_dotenv
-from .config import Config
 from .extensions import db, migrate, jwt, limiter, cors
 
-def create_app(config_object=Config):
+def create_app(config_object=None):
     load_dotenv()
+    if config_object is None:
+        from .config import Config
+        config_object = Config
     app = Flask(__name__)
     app.config.from_object(config_object)
     db.init_app(app)

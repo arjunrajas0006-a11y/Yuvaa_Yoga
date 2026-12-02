@@ -1,10 +1,11 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity
 from sqlalchemy import or_
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 from ..extensions import db
 from ..models import (Course, CourseCategory, CourseEnquiry, User, Role,
-                      OnlineTest, TestQuestion, Teacher, Event, EventImage,
+                      OnlineTest, TestQuestion, Teacher, Event, EventImage, Payment,
                       Testimonial, Slider, GalleryCategory, GalleryItem,
                       VideoCategory, Video, Download, PressArticle, Partner, Setting)
 from ..security import roles_required
@@ -24,8 +25,70 @@ def serialize_course(c):
 @bp.get("/dashboard")
 @roles_required("admin")
 def dashboard():
-    return jsonify({"success": True, "data": {"members": User.query.join(Role).filter(Role.name == "member").count(),
-                    "courses": Course.query.count(), "new_enquiries": CourseEnquiry.query.filter_by(status="new").count()}})
+    now = datetime.now(timezone.utc)
+    current_month_index = now.year * 12 + now.month - 1
+    month_starts = []
+    for offset in range(11, -1, -1):
+        year, month_index = divmod(current_month_index - offset, 12)
+        month = month_index + 1
+        month_starts.append(datetime(year, month, 1, tzinfo=timezone.utc))
+    first_month = month_starts[0]
+    next_month = datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=timezone.utc)
+    enquiry_dates = db.session.query(CourseEnquiry.created_at).filter(
+        CourseEnquiry.created_at >= first_month,
+        CourseEnquiry.created_at < next_month,
+    ).all()
+    enquiries_by_month = Counter(
+        (created_at.year, created_at.month)
+        for (created_at,) in enquiry_dates
+        if created_at is not None
+    )
+    first_year = now.year - 4
+    members_by_year = Counter(
+        created_at.year
+        for (created_at,) in db.session.query(User.created_at)
+        .join(Role)
+        .filter(
+            Role.name == "member",
+            User.created_at >= datetime(first_year, 1, 1, tzinfo=timezone.utc),
+            User.created_at < datetime(now.year + 1, 1, 1, tzinfo=timezone.utc),
+        ).all()
+        if created_at is not None
+    )
+    payment_rows = db.session.query(
+        Payment, User.full_name, Course.name,
+    ).join(User, Payment.user_id == User.id).join(
+        Course, Payment.course_id == Course.id,
+    ).order_by(Payment.created_at.desc(), Payment.id.desc()).limit(8).all()
+    return jsonify({"success": True, "data": {
+        "members": User.query.join(Role).filter(Role.name == "member").count(),
+        "courses": Course.query.count(),
+        "new_enquiries": CourseEnquiry.query.filter_by(status="new").count(),
+        "published_courses": Course.query.filter_by(status="published").count(),
+        "published_events": Event.query.filter_by(status="published").count(),
+        "active_teachers": Teacher.query.filter_by(status="active").count(),
+        "monthly_enquiries": [
+            {"label": month.strftime("%b"), "count": enquiries_by_month.get((month.year, month.month), 0)}
+            for month in month_starts
+        ],
+        "yearly_members": [
+            {"label": str(year), "count": members_by_year.get(year, 0)}
+            for year in range(first_year, now.year + 1)
+        ],
+        "recent_payments": [
+            {
+                "id": payment.id,
+                "billing_name": name,
+                "course": course_name,
+                "amount": str(payment.amount),
+                "currency": payment.currency,
+                "provider": payment.provider,
+                "status": payment.status,
+                "created_at": payment.created_at.isoformat() if payment.created_at else None,
+            }
+            for payment, name, course_name in payment_rows
+        ],
+    }})
 
 @bp.route("/courses", methods=["GET", "POST"])
 @roles_required("admin")
