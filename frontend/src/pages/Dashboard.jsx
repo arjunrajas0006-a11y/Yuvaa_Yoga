@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, BookOpen, ClipboardCheck, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Sparkles, UserRound, UsersRound } from "lucide-react";
 import api from "../api";
 
 const adminDashboardMetrics = [
-  ["members", "members"],
-  ["published_courses", "published courses"],
-  ["published_events", "published events"],
-  ["active_teachers", "active teachers"],
+  { key: "members", label: "Members", detail: "Registered accounts", Icon: UsersRound },
+  { key: "published_courses", label: "Published courses", detail: "Visible in the catalogue", Icon: BookOpen },
+  { key: "published_events", label: "Published events", detail: "Visible on the website", Icon: CalendarDays },
+  { key: "active_teachers", label: "Active teachers", detail: "Profiles on the website", Icon: GraduationCap },
 ];
 
 export default function Dashboard({ user }) {
@@ -30,27 +30,47 @@ export default function Dashboard({ user }) {
     return () => { cancelled = true; };
   }, [user]);
   const isAdmin = user?.role === "admin";
+  const displayName = user?.full_name?.trim() || (isAdmin ? "Administrator" : "Member");
+  const firstName = displayName.split(/\s+/)[0];
+  const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+  const enrollmentCount = Array.isArray(data) ? data.length : 0;
   return (
     <main className="page dashboard-page">
-      <section className="section page-header">
+      <section className="section page-header dashboard-page-header">
         <div className="container">
-          <p className="eyebrow">{isAdmin ? "ADMINISTRATION" : "MEMBER AREA"}</p>
-          <h1>Hello, {user?.full_name}</h1>
-          {!isAdmin && <p className="dashboard-intro">Your practice, programmes, and learning tools are ready when you are.</p>}
+          <div className="dashboard-header-content">
+            <div className="dashboard-header-copy">
+              <p className="eyebrow">{isAdmin ? "ADMINISTRATION" : "MEMBER AREA"}</p>
+              <h1>Welcome back, {firstName}</h1>
+              <p className="dashboard-intro">
+                {isAdmin
+                  ? "Your overview of Yuvaa Yoga activity and site management."
+                  : "Your practice, programmes, and learning tools are ready when you are."}
+              </p>
+            </div>
+            <div className="dashboard-identity" aria-label={`${displayName}, ${isAdmin ? "administrator" : "member"}`}>
+              <span className="dashboard-avatar" aria-hidden="true">{initials}</span>
+              <span className="dashboard-identity-copy"><strong>{displayName}</strong><small>{isAdmin ? "Administrator" : "Member account"}</small></span>
+            </div>
+          </div>
         </div>
       </section>
-      {error && <div className="container"><p className="error">{error}</p></div>}
+      {error && <div className="container"><p className="error" role="alert">{error}</p></div>}
       <section className={`section dashboard-content ${isAdmin ? "admin-dashboard-content" : "member-dashboard-content"}`}>
         <div className="container">
           {loading && isAdmin && <p className="content-state" role="status">Loading your dashboard...</p>}
           {isAdmin && data && (
             <>
-              <div className="stats dashboard-stats">
-                {adminDashboardMetrics.map(([key, label]) => (
-                  <div key={key} className="stat">
+              <div className="dashboard-metric-grid" aria-label="Website overview">
+                {adminDashboardMetrics.map(({ key, label, detail, Icon }) => (
+                  <article key={key} className="dashboard-metric">
+                    <div className="dashboard-metric-top">
+                      <span>{label}</span>
+                      <span className="dashboard-metric-icon"><Icon size={18} aria-hidden="true" /></span>
+                    </div>
                     <strong>{typeof data[key] === "number" && Number.isFinite(data[key]) ? data[key] : "—"}</strong>
-                    <span>{label}</span>
-                  </div>
+                    <small>{detail}</small>
+                  </article>
                 ))}
               </div>
               <div className="admin-tools admin-dashboard-tools">
@@ -67,12 +87,34 @@ export default function Dashboard({ user }) {
             <>
               <div className="member-welcome-card">
                 <div>
-                  <p className="eyebrow">YOUR YUVAA YOGA SPACE</p>
+                  <p className="eyebrow"><Sparkles size={14} aria-hidden="true" /> YOUR YUVAA YOGA SPACE</p>
                   <h2>Keep growing with your practice</h2>
                   <p>Choose a programme, keep your details current, and continue learning from one place.</p>
                 </div>
                 <Link className="button" to="/courses">Explore courses <ArrowRight size={17} aria-hidden="true" /></Link>
               </div>
+
+              <section className="member-learning-overview" aria-label="Learning overview">
+                <div className="member-learning-count">
+                  <span className="member-learning-icon"><BookOpen size={20} aria-hidden="true" /></span>
+                  <strong>{loading || error ? "—" : enrollmentCount}</strong>
+                  <span>active course {enrollmentCount === 1 ? "enrolment" : "enrolments"}</span>
+                </div>
+                <div className="member-learning-copy">
+                  <p className="eyebrow">YOUR LEARNING</p>
+                  <h2>{enrollmentCount ? "Pick up where you left off" : "Your next step starts here"}</h2>
+                  <p>{loading
+                    ? "Loading your active course enrolments."
+                    : error
+                      ? "Your course information could not be loaded right now."
+                      : enrollmentCount
+                        ? "Open your course meetings below or take an available online test."
+                        : "Explore a programme or review your profile to get started."}</p>
+                </div>
+                <Link className="member-learning-link" to={enrollmentCount ? "/tests" : "/courses"}>
+                  {enrollmentCount ? "Go to online tests" : "Browse programmes"} <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              </section>
 
               <div className="member-workflow-heading">
                 <div>
