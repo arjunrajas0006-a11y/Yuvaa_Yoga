@@ -3,6 +3,13 @@ import { Link } from "react-router-dom";
 import { ArrowRight, BookOpen, ClipboardCheck, UserRound } from "lucide-react";
 import api from "../api";
 
+const adminDashboardMetrics = [
+  ["members", "members"],
+  ["published_courses", "published courses"],
+  ["published_events", "published events"],
+  ["active_teachers", "active teachers"],
+];
+
 export default function Dashboard({ user }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -39,8 +46,11 @@ export default function Dashboard({ user }) {
           {isAdmin && data && (
             <>
               <div className="stats dashboard-stats">
-                {Object.entries(data).map(([k, v]) => (
-                  <div key={k} className="stat"><strong>{v}</strong><span>{k.replaceAll("_", " ")}</span></div>
+                {adminDashboardMetrics.map(([key, label]) => (
+                  <div key={key} className="stat">
+                    <strong>{typeof data[key] === "number" && Number.isFinite(data[key]) ? data[key] : "—"}</strong>
+                    <span>{label}</span>
+                  </div>
                 ))}
               </div>
               <div className="admin-tools admin-dashboard-tools">
