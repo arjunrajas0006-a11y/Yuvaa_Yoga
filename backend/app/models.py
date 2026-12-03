@@ -361,6 +361,16 @@ class Partner(TimestampMixin, db.Model):
     sort_order = db.Column(db.Integer, default=0)
 
 
+class Client(TimestampMixin, db.Model):
+    __tablename__ = "clients"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(220), nullable=False)
+    logo_path = db.Column(db.String(500), nullable=False)
+    website_url = db.Column(db.String(1000))
+    status = db.Column(db.String(20), default="draft", nullable=False)
+    sort_order = db.Column(db.Integer, default=0)
+
+
 class Setting(TimestampMixin, db.Model):
     __tablename__ = "settings"
     id = db.Column(db.Integer, primary_key=True)

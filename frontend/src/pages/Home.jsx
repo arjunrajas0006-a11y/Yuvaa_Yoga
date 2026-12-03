@@ -52,6 +52,9 @@ export default function Home() {
   const featuredCourses = data.featured_courses?.length
     ? data.featured_courses.map(course => ({ img: course.image_path || "/img/home/1.jpg", title: course.name, link: `/courses/${course.slug}` }))
     : programmes.map(programme => ({ img: programme.image, title: programme.title, link: "/courses" }));
+  const displayedClients = data.clients?.length
+    ? data.clients.map(client => ({ src: client.logo_path, name: client.name, website_url: client.website_url }))
+    : clients;
   const heroImage = data.sliders?.[0]?.image_path || "/img/slider/01/1.jpg";
   function scrollCourses(direction) {
     coursesTrackRef.current?.scrollBy({
@@ -164,14 +167,36 @@ export default function Home() {
             <h3 className="h2">Our Clients</h3>
           </div>
           <div className="clients-row">
-            {clients.map(client => (
+            {displayedClients.map(client => (
               <div key={client.name} className="client-col">
-                <img src={client.src} alt={client.name} />
+                {client.website_url ? (
+                  <a href={client.website_url} target="_blank" rel="noopener noreferrer">
+                    <img src={client.src} alt={client.name} loading="lazy" />
+                  </a>
+                ) : <img src={client.src} alt={client.name} loading="lazy" />}
               </div>
             ))}
           </div>
         </div>
       </section>
+      {data.partners?.length > 0 && <section className="clients padding-vertical-60">
+        <div className="container text-center">
+          <div className="section-head text-center margin-bottom-40">
+            <h3 className="h2">Our Partners</h3>
+          </div>
+          <div className="clients-row">
+            {data.partners.map(partner => (
+              <div key={partner.id} className="client-col">
+                {partner.website_url ? (
+                  <a href={partner.website_url} target="_blank" rel="noopener noreferrer">
+                    <img src={partner.logo_path} alt={partner.name} loading="lazy" />
+                  </a>
+                ) : <img src={partner.logo_path} alt={partner.name} loading="lazy" />}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>}
     </>
   );
 }

@@ -2,7 +2,8 @@ from flask import Blueprint, request, jsonify
 from ..extensions import db, limiter
 from ..models import (Course, CourseCategory, CourseEnquiry, Teacher, Event,
                       Testimonial, Slider, GalleryCategory, GalleryItem,
-                      VideoCategory, Video, Download, PressArticle)
+                      VideoCategory, Video, Download, PressArticle, Client,
+                      AboutCategory, AboutContent, Partner)
 from ..utils import error
 
 bp = Blueprint("public", __name__)
@@ -32,6 +33,8 @@ def home():
     teachers = Teacher.query.filter_by(status="active").order_by(Teacher.sort_order.asc()).limit(6).all()
     events = Event.query.filter_by(status="published").order_by(Event.event_date.asc()).limit(6).all()
     testimonials = Testimonial.query.filter_by(status="published").order_by(Testimonial.sort_order.asc()).limit(6).all()
+    clients = Client.query.filter_by(status="published").order_by(Client.sort_order.asc()).all()
+    partners = Partner.query.filter_by(status="published").order_by(Partner.sort_order.asc()).all()
     return jsonify({"success": True, "data": {"featured_courses": [course_json(c) for c in courses],
                     "course_categories": [{"id": x.id, "name": x.name, "slug": x.slug} for x in categories],
                     "sliders": [{"id": x.id, "title": x.title, "text1": x.text1, "text2": x.text2,
@@ -41,7 +44,35 @@ def home():
                     "events": [{"id": x.id, "name": x.name, "slug": x.slug, "description": x.description,
                                 "event_date": x.event_date.isoformat() if x.event_date else None} for x in events],
                     "testimonials": [{"id": x.id, "name": x.name, "role": x.role, "content": x.content,
-                                      "image_path": x.image_path} for x in testimonials]}})
+                                      "image_path": x.image_path} for x in testimonials],
+                    "clients": [{"id": x.id, "name": x.name, "logo_path": x.logo_path,
+                                 "website_url": x.website_url} for x in clients],
+                    "partners": [{"id": x.id, "name": x.name, "logo_path": x.logo_path,
+                                  "website_url": x.website_url} for x in partners]}})
+
+
+@bp.get("/about")
+def about():
+    categories = AboutCategory.query.filter_by(status="published").order_by(
+        AboutCategory.sort_order.asc(), AboutCategory.id.asc(),
+    ).all()
+    data = []
+    for category in categories:
+        contents = AboutContent.query.filter_by(
+            category_id=category.id, status="published",
+        ).order_by(AboutContent.sort_order.asc(), AboutContent.id.asc()).all()
+        data.append({
+            "id": category.id,
+            "name": category.name,
+            "description": category.description,
+            "contents": [{
+                "id": content.id,
+                "title": content.title,
+                "body": content.body,
+                "image_path": content.image_path,
+            } for content in contents],
+        })
+    return jsonify({"success": True, "data": data})
 
 @bp.get("/teachers")
 def teachers():

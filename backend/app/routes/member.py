@@ -206,7 +206,9 @@ def course_meetings(course_id):
     enrolled = Enrolment.query.filter_by(user_id=user_id, course_id=course_id, status="active").first()
     if not enrolled:
         return error("Active enrolment is required.", 403)
-    rows = CourseMeeting.query.filter_by(course_id=course_id, status="active").all()
+    rows = CourseMeeting.query.filter_by(course_id=course_id, status="active").order_by(
+        CourseMeeting.start_at.asc(), CourseMeeting.id.asc(),
+    ).all()
     return jsonify({"success": True, "data": [{"id": x.id, "title": x.title,
                     "meeting_url": x.meeting_url, "start_at": x.start_at.isoformat() if x.start_at else None,
                     "end_at": x.end_at.isoformat() if x.end_at else None,

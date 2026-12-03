@@ -7,7 +7,8 @@ from ..extensions import db
 from ..models import (Course, CourseCategory, CourseEnquiry, User, Role,
                       OnlineTest, TestQuestion, Teacher, Event, EventImage, Payment,
                       Testimonial, Slider, GalleryCategory, GalleryItem,
-                      VideoCategory, Video, Download, PressArticle, Partner, Setting)
+                      VideoCategory, Video, Download, PressArticle, Partner, Client,
+                      CourseMeeting, AboutCategory, AboutContent, Setting)
 from ..security import roles_required
 from ..utils import error, slugify, money
 
@@ -21,6 +22,17 @@ def serialize_course(c):
             "syllabus": c.syllabus, "video_url": c.video_url, "inclusions": c.inclusions,
             "lessons": c.lessons, "skill_level": c.skill_level, "certificate": c.certificate,
             "language": c.language}
+
+
+def meeting_times_are_ordered(start_at, end_at):
+    if not start_at or not end_at:
+        return True
+    if start_at.tzinfo is None:
+        start_at = start_at.replace(tzinfo=timezone.utc)
+    if end_at.tzinfo is None:
+        end_at = end_at.replace(tzinfo=timezone.utc)
+    return end_at > start_at
+
 
 @bp.get("/dashboard")
 @roles_required("admin")
@@ -218,6 +230,17 @@ def update_enquiry(enquiry_id):
     return jsonify({"success": True, "message": "Enquiry updated."})
 
 
+@bp.delete("/enquiries/<int:enquiry_id>")
+@roles_required("admin")
+def delete_enquiry(enquiry_id):
+    row = db.session.get(CourseEnquiry, enquiry_id)
+    if not row:
+        return error("Enquiry not found.", 404)
+    db.session.delete(row)
+    db.session.commit()
+    return jsonify({"success": True, "message": "Enquiry deleted."})
+
+
 @bp.get("/categories")
 @roles_required("admin")
 def categories():
@@ -236,12 +259,43 @@ def create_category():
     slug = slugify(data.get("slug") or name)
     if CourseCategory.query.filter_by(slug=slug).first():
         return error("Category slug already exists.", 409)
+    status = data.get("status", "active")
+    if not isinstance(status, str) or status not in {"active", "inactive"}:
+        return error("Invalid category status.")
     row = CourseCategory(name=name, slug=slug, description=data.get("description"),
-                         status=data.get("status", "active"))
+                         status=status)
     db.session.add(row)
     db.session.commit()
     return jsonify({"success": True, "data": {"id": row.id, "name": row.name, "slug": row.slug,
                     "status": row.status}}), 201
+
+
+@bp.patch("/categories/<int:category_id>")
+@roles_required("admin")
+def update_category(category_id):
+    row = db.session.get(CourseCategory, category_id)
+    if not row:
+        return error("Course category not found.", 404)
+    data = request.get_json(silent=True) or {}
+    if "name" in data:
+        name = str(data["name"] or "").strip()
+        if not name:
+            return error("Category name is required.")
+        row.name = name
+    if "slug" in data:
+        slug = slugify(data["slug"] or data.get("name") or row.name)
+        if CourseCategory.query.filter(CourseCategory.slug == slug, CourseCategory.id != row.id).first():
+            return error("Category slug already exists.", 409)
+        row.slug = slug
+    if "description" in data:
+        row.description = data["description"]
+    if "status" in data:
+        if not isinstance(data["status"], str) or data["status"] not in {"active", "inactive"}:
+            return error("Invalid category status.")
+        row.status = data["status"]
+    db.session.commit()
+    return jsonify({"success": True, "data": {"id": row.id, "name": row.name, "slug": row.slug,
+                    "description": row.description, "status": row.status}})
 
 
 @bp.get("/members")
@@ -301,10 +355,11 @@ def tests():
                         "total_marks": str(x.total_marks), "pass_marks": str(x.pass_marks),
                         "duration_minutes": x.duration_minutes, "status": x.status} for x in rows]})
     data = request.get_json(silent=True) or {}
-    if not str(data.get("name") or "").strip():
+    name = str(data.get("name") or "").strip()
+    if not name:
         return error("Test name is required.")
     try:
-        row = OnlineTest(name=data["name"].strip(), description=data.get("description"),
+        row = OnlineTest(name=name, description=data.get("description"),
                          total_questions=int(data.get("total_questions", 0)),
                          total_marks=money(data.get("total_marks", 0)),
                          pass_marks=money(data.get("pass_marks", 0)),
@@ -312,10 +367,60 @@ def tests():
                          status=data.get("status", "draft"))
     except (ValueError, TypeError):
         return error("Invalid test settings.")
+    if row.total_questions < 0 or row.total_marks < 0 or row.pass_marks < 0 or row.duration_minutes <= 0:
+        return error("Invalid test settings.")
+    if not isinstance(row.status, str) or row.status not in {"draft", "published", "disabled"}:
+        return error("Invalid test status.")
     db.session.add(row)
     db.session.commit()
     return jsonify({"success": True, "data": {"id": row.id, "name": row.name,
                     "status": row.status}}), 201
+
+
+@bp.patch("/tests/<int:test_id>")
+@roles_required("admin")
+def update_test(test_id):
+    row = db.session.get(OnlineTest, test_id)
+    if not row:
+        return error("Test not found.", 404)
+    data = request.get_json(silent=True) or {}
+    if "name" in data:
+        name = str(data["name"] or "").strip()
+        if not name:
+            return error("Test name is required.")
+        row.name = name
+    if "description" in data:
+        row.description = data["description"]
+    try:
+        for field in ("total_questions", "duration_minutes"):
+            if field in data:
+                value = int(data[field])
+                if value < 0 or (field == "duration_minutes" and value == 0):
+                    raise ValueError
+                setattr(row, field, value)
+        for field in ("total_marks", "pass_marks"):
+            if field in data:
+                setattr(row, field, money(data[field]))
+    except (ValueError, TypeError):
+        return error("Invalid test settings.")
+    if "status" in data:
+        if not isinstance(data["status"], str) or data["status"] not in {"draft", "published", "disabled"}:
+            return error("Invalid test status.")
+        row.status = data["status"]
+    db.session.commit()
+    return jsonify({"success": True, "data": {"id": row.id, "name": row.name,
+                    "status": row.status}})
+
+
+@bp.delete("/tests/<int:test_id>")
+@roles_required("admin")
+def disable_test(test_id):
+    row = db.session.get(OnlineTest, test_id)
+    if not row:
+        return error("Test not found.", 404)
+    row.status = "disabled"
+    db.session.commit()
+    return jsonify({"success": True, "message": "Test disabled."})
 
 
 @bp.route("/tests/<int:test_id>/questions", methods=["GET", "POST"])
@@ -338,19 +443,74 @@ def test_questions(test_id):
     correct = str(data["correct_option"]).upper()
     if correct not in {"A", "B", "C", "D"}:
         return error("correct_option must be A, B, C or D.")
+    status = data.get("status", "active")
+    if not isinstance(status, str) or status not in {"active", "inactive"}:
+        return error("Invalid question status.")
     try:
+        sort_order = int(data.get("sort_order", 0))
+        if sort_order < 0:
+            raise ValueError
         row = TestQuestion(test_id=test.id, question_text=data["question_text"].strip(),
                            option_a=data["option_a"].strip(), option_b=data["option_b"].strip(),
                            option_c=(data.get("option_c") or "").strip() or None,
                            option_d=(data.get("option_d") or "").strip() or None,
                            correct_option=correct, positive_mark=money(data.get("positive_mark", 1)),
                            negative_mark=money(data.get("negative_mark", 0)),
-                           status=data.get("status", "active"), sort_order=int(data.get("sort_order", 0)))
+                           status=status, sort_order=sort_order)
     except (ValueError, TypeError):
         return error("Invalid question marks or sort order.")
     db.session.add(row)
     db.session.commit()
     return jsonify({"success": True, "data": {"id": row.id}}), 201
+
+
+@bp.patch("/tests/<int:test_id>/questions/<int:question_id>")
+@roles_required("admin")
+def update_test_question(test_id, question_id):
+    row = db.session.get(TestQuestion, question_id)
+    if not row or row.test_id != test_id:
+        return error("Question not found.", 404)
+    data = request.get_json(silent=True) or {}
+    for field in ("question_text", "option_a", "option_b", "option_c", "option_d"):
+        if field in data:
+            value = str(data[field] or "").strip()
+            if field in {"question_text", "option_a", "option_b"} and not value:
+                return error("Question text and the first two options are required.")
+            if field in {"option_c", "option_d"}:
+                value = value or None
+            setattr(row, field, value)
+    if "correct_option" in data:
+        correct_option = str(data["correct_option"]).upper()
+        if correct_option not in {"A", "B", "C", "D"}:
+            return error("correct_option must be A, B, C or D.")
+        row.correct_option = correct_option
+    try:
+        for field in ("positive_mark", "negative_mark"):
+            if field in data:
+                setattr(row, field, money(data[field]))
+        if "sort_order" in data:
+            row.sort_order = int(data["sort_order"])
+            if row.sort_order < 0:
+                raise ValueError
+    except (ValueError, TypeError):
+        return error("Invalid question marks or sort order.")
+    if "status" in data:
+        if not isinstance(data["status"], str) or data["status"] not in {"active", "inactive"}:
+            return error("Invalid question status.")
+        row.status = data["status"]
+    db.session.commit()
+    return jsonify({"success": True, "data": {"id": row.id}})
+
+
+@bp.delete("/tests/<int:test_id>/questions/<int:question_id>")
+@roles_required("admin")
+def disable_test_question(test_id, question_id):
+    row = db.session.get(TestQuestion, question_id)
+    if not row or row.test_id != test_id:
+        return error("Question not found.", 404)
+    row.status = "inactive"
+    db.session.commit()
+    return jsonify({"success": True, "message": "Question disabled."})
 
 
 CONTENT_MODELS = {
@@ -367,6 +527,43 @@ CONTENT_MODELS = {
     "downloads": (Download, ("name", "description", "file_key", "status", "sort_order")),
     "articles": (PressArticle, ("title", "slug", "body", "image", "published_at", "status", "sort_order")),
     "partners": (Partner, ("name", "logo_path", "website_url", "status", "sort_order")),
+    "clients": (Client, ("name", "logo_path", "website_url", "status", "sort_order")),
+    "course-meetings": (CourseMeeting, ("course_id", "title", "meeting_url", "start_at", "end_at",
+                                        "access_notes", "status")),
+    "about-categories": (AboutCategory, ("name", "slug", "description", "status", "sort_order")),
+    "about-content": (AboutContent, ("category_id", "title", "body", "image_path", "status", "sort_order")),
+}
+
+CONTENT_REQUIRED_FIELDS = {
+    "clients": ("name", "logo_path"),
+    "course-meetings": ("course_id", "title", "meeting_url"),
+    "about-categories": ("name",),
+    "about-content": ("category_id", "title"),
+}
+
+CONTENT_FOREIGN_KEYS = {
+    "course-meetings": {"course_id": Course},
+    "gallery-items": {"category_id": GalleryCategory},
+    "videos": {"category_id": VideoCategory},
+    "about-content": {"category_id": AboutCategory},
+}
+
+CONTENT_STATUS_OPTIONS = {
+    "teachers": {"active", "inactive", "disabled"},
+    "course-meetings": {"active", "inactive", "disabled"},
+    "events": {"draft", "published", "disabled"},
+    "testimonials": {"draft", "published", "disabled"},
+    "sliders": {"draft", "published", "disabled"},
+    "gallery-categories": {"draft", "published", "disabled"},
+    "gallery-items": {"draft", "published", "disabled"},
+    "video-categories": {"draft", "published", "disabled"},
+    "videos": {"draft", "published", "disabled"},
+    "downloads": {"draft", "published", "disabled"},
+    "articles": {"draft", "published", "disabled"},
+    "partners": {"draft", "published", "disabled"},
+    "clients": {"draft", "published", "disabled"},
+    "about-categories": {"draft", "published", "disabled"},
+    "about-content": {"draft", "published", "disabled"},
 }
 
 
@@ -388,11 +585,21 @@ def content_list(resource):
             data.append(item)
         return jsonify({"success": True, "data": data})
     data = request.get_json(silent=True) or {}
+    missing = [field for field in CONTENT_REQUIRED_FIELDS.get(resource, ()) if not data.get(field)]
+    if missing:
+        return error(f"{', '.join(missing).replace('_', ' ').capitalize()} is required.")
     if "name" in data and not str(data["name"]).strip():
         return error("Name is required.")
     if "title" in data and not str(data["title"]).strip():
         return error("Title is required.")
     values = {field: data[field] for field in fields if field in data}
+    if "status" in values and (
+        not isinstance(values["status"], str) or values["status"] not in CONTENT_STATUS_OPTIONS[resource]
+    ):
+        return error("Invalid content status.")
+    for field, related_model in CONTENT_FOREIGN_KEYS.get(resource, {}).items():
+        if values.get(field) is not None and not db.session.get(related_model, values[field]):
+            return error(f"Related {field.replace('_id', '').replace('_', ' ')} not found.")
     if "slug" in values:
         values["slug"] = slugify(values["slug"])
     if hasattr(model, "slug"):
@@ -403,11 +610,16 @@ def content_list(resource):
         if model.query.filter_by(slug=values["slug"]).first():
             return error("A record with this slug already exists.", 409)
     try:
-        for field in ("event_date", "published_at"):
+        for field in ("event_date", "published_at", "start_at", "end_at"):
             if field in values and values[field]:
                 values[field] = datetime.fromisoformat(str(values[field]).replace("Z", "+00:00"))
     except ValueError:
         return error("Invalid date value.")
+    if resource == "course-meetings":
+        start_at = values.get("start_at")
+        end_at = values.get("end_at")
+        if not meeting_times_are_ordered(start_at, end_at):
+            return error("Meeting end time must be after its start time.")
     try:
         row = model(**values)
     except (TypeError, ValueError):
@@ -435,16 +647,34 @@ def content_detail(resource, row_id):
             db.session.commit()
         return jsonify({"success": True, "message": "Record disabled."})
     data = request.get_json(silent=True) or {}
+    missing = [field for field in CONTENT_REQUIRED_FIELDS.get(resource, ()) if field in data and not data[field]]
+    if missing:
+        return error(f"{', '.join(missing).replace('_', ' ').capitalize()} is required.")
     for field in fields:
         if field in data:
             value = data[field]
+            if field == "status" and (
+                not isinstance(value, str) or value not in CONTENT_STATUS_OPTIONS[resource]
+            ):
+                return error("Invalid content status.")
             if field == "slug":
-                value = slugify(value)
-            elif field in {"event_date", "published_at"} and value:
+                value = slugify(value or getattr(row, "name", getattr(row, "title", "")))
+                if model.query.filter(model.slug == value, model.id != row.id).first():
+                    return error("A record with this slug already exists.", 409)
+            elif field in {"event_date", "published_at", "start_at", "end_at"} and value:
                 try:
                     value = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
                 except ValueError:
                     return error("Invalid date value.")
+            if field in CONTENT_FOREIGN_KEYS.get(resource, {}) and value is not None:
+                related_model = CONTENT_FOREIGN_KEYS[resource][field]
+                if not db.session.get(related_model, value):
+                    return error(f"Related {field.replace('_id', '').replace('_', ' ')} not found.")
             setattr(row, field, value)
+    if resource == "course-meetings":
+        start_at = row.start_at
+        end_at = row.end_at
+        if not meeting_times_are_ordered(start_at, end_at):
+            return error("Meeting end time must be after its start time.")
     db.session.commit()
     return jsonify({"success": True, "message": "Record updated."})
