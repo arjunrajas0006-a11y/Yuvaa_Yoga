@@ -3,6 +3,7 @@ import { Link, Navigate, Routes, Route, useLocation, useNavigate } from "react-r
 import api from "./api";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
+import MemberPortalLayout from "./components/MemberPortalLayout";
 import Home from "./pages/Home";
 import Courses from "./pages/Courses";
 import CourseDetail from "./pages/CourseDetail";
@@ -58,10 +59,14 @@ export default function App() {
     setAuthError("");
     navigate("/");
   }
+  const isAdminRoute = location.pathname.replace(/\/+$/, "") === "/admin";
+  const normalizedPath = location.pathname.replace(/\/+$/, "");
+  const isMemberWorkspace = user?.role === "member" && ["/dashboard", "/tests", "/profile"].includes(normalizedPath);
+  const hideSiteChrome = isAdminRoute || isMemberWorkspace;
   return (
     <>
-      <Header user={user} authLoading={authLoading} onLogout={logout} />
-      {authError && <div className="container"><p className="error" role="alert">{authError} <Link to="/login">Sign in</Link></p></div>}
+      {!hideSiteChrome && <Header user={user} authLoading={authLoading} onLogout={logout} />}
+      {authError && !hideSiteChrome && <div className="container"><p className="error" role="alert">{authError} <Link to="/login">Sign in</Link></p></div>}
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
@@ -85,23 +90,26 @@ export default function App() {
         } />
         <Route path="/dashboard" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
-            : user ? <Dashboard user={user} /> : <AuthRedirect />
+            : user?.role === "member" ? <MemberPortalLayout user={user} onLogout={logout}><Dashboard user={user} /></MemberPortalLayout>
+              : user ? <Dashboard user={user} /> : <AuthRedirect />
         } />
         <Route path="/tests" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
-            : user ? <Tests /> : <AuthRedirect />
+            : user?.role === "member" ? <MemberPortalLayout user={user} onLogout={logout}><Tests /></MemberPortalLayout>
+              : user ? <Tests /> : <AuthRedirect />
         } />
         <Route path="/profile" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
-            : user ? <Profile /> : <AuthRedirect />
+            : user?.role === "member" ? <MemberPortalLayout user={user} onLogout={logout}><Profile /></MemberPortalLayout>
+              : user ? <Profile /> : <AuthRedirect />
         } />
         <Route path="/admin" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
-            : user?.role === "admin" ? <Admin /> : user ? <Navigate to="/dashboard" replace /> : <AuthRedirect />
+            : user?.role === "admin" ? <Admin user={user} onLogout={logout} /> : user ? <Navigate to="/dashboard" replace /> : <AuthRedirect />
         } />
         <Route path="*" element={<main className="section page"><h1>Page not found</h1><Link to="/">Return home</Link></main>} />
       </Routes>
-      <Footer />
+      {!hideSiteChrome && <Footer />}
     </>
   );
 }

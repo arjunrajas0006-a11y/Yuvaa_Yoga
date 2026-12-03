@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, FileImage,
-  FileText, GraduationCap, LayoutDashboard, MessageSquareText, Pencil, Plus,
-  RefreshCw, Settings, Trash2, UsersRound, Video, X,
+  FileText, GraduationCap, LayoutDashboard, LogOut, MessageSquareText, Pencil,
+  Plus, RefreshCw, Settings, Trash2, UserRound, UsersRound, Video, X,
 } from "lucide-react";
 import api from "../api";
 import AdminDashboard from "./AdminDashboard";
@@ -263,7 +263,7 @@ function formatCell(field, value) {
   return String(value);
 }
 
-export default function Admin() {
+export default function Admin({ user, onLogout }) {
   const [active, setActive] = useState({ key: "dashboard", label: "Dashboard" });
   const [selectedTest, setSelectedTest] = useState(null);
   const [availableTests, setAvailableTests] = useState([]);
@@ -478,20 +478,16 @@ export default function Admin() {
   const startRecord = totalRows ? (page - 1) * 10 + 1 : 0;
   const endRecord = active.key === "members" ? Math.min(page * 10, totalRows) : Math.min(page * 10, totalRows);
   const activeGroup = resourceGroups.find(group => group.resources.includes(active.key));
+  const displayName = user?.full_name?.trim() || "Administrator";
+  const avatarInitials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   return (
-    <main className="page admin-page">
-      <section className="section page-header">
-        <div className="container">
-          <p className="eyebrow">ADMINISTRATION</p>
-          <h1>{active.key === "dashboard" ? "Admin Dashboard" : "Content Management"}</h1>
-          <p>{active.key === "dashboard" ? "Review current website activity and manage the content displayed across Yuvaa Yoga." : "Manage the content displayed across the Yuvaa Yoga website."}</p>
+    <main className="page admin-page admin-console">
+      <aside className="admin-sidebar">
+        <div className="admin-sidebar-brand">
+          <Link to="/" aria-label="Yuvaa Yoga home"><img src="/img/logo.png" alt="Yuvaa Yoga" /></Link>
         </div>
-      </section>
-      <section className="section admin-section">
-        <div className="container admin-shell">
-          <aside className="admin-sidebar">
-            <p className="admin-sidebar-title">Administration</p>
-            <nav aria-label="Admin sections">
+        <p className="admin-sidebar-title">Administration</p>
+        <nav aria-label="Admin sections">
             <button
               type="button"
               className={`admin-sidebar-link ${active.key === "dashboard" ? "active" : ""}`}
@@ -517,12 +513,29 @@ export default function Admin() {
                 </ul>
               </section>
             ))}
-            </nav>
-            <div className="admin-sidebar-footer">
-              <Link to="/profile"><Settings size={17} aria-hidden="true" /><span>Account settings</span></Link>
-              <p>Use the site header to sign out.</p>
-            </div>
-          </aside>
+        </nav>
+        <div className="admin-sidebar-footer">
+          <Link to="/profile"><Settings size={17} aria-hidden="true" /><span>Account settings</span></Link>
+          <button type="button" onClick={onLogout}><LogOut size={17} aria-hidden="true" /><span>Sign out</span></button>
+        </div>
+      </aside>
+      <div className="admin-console-main">
+        <header className="admin-console-topbar">
+          <div className="admin-console-greeting">
+            <p>{new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(new Date())}</p>
+            <strong>{displayName}</strong>
+          </div>
+          <div className="admin-console-actions">
+            <Link to="/profile" className="admin-console-profile">
+              <span className="admin-console-avatar" aria-hidden="true">{avatarInitials}</span>
+              <span>{displayName}</span>
+            </Link>
+            <button type="button" className="admin-console-logout" onClick={onLogout} aria-label="Sign out" title="Sign out">
+              <LogOut size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+        <div className="admin-console-content">
           <div className="admin-workspace-content">
           {active.key === "dashboard" ? (
             <AdminDashboard onNavigate={key => navigateTo(resources.find(resource => resource.key === key) || resources[0])} />
@@ -715,7 +728,7 @@ export default function Admin() {
           )}
           </div>
         </div>
-      </section>
+      </div>
     </main>
   );
 }
