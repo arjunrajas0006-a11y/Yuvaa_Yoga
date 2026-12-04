@@ -1602,3 +1602,109 @@ input:focus,textarea:focus,select:focus{border-color:#8da394;box-shadow:0 0 0 3p
   .course-card:hover,.teacher-card:hover,.event-card:hover,.blog-card:hover,.about-col:hover,
   .gallery-item:hover,.resource-download:hover{transform:none}
 }
+
+@media (hover:hover) and (pointer:fine){
+  .course-card,.teacher-card,.event-card,.blog-card,.about-col,.gallery-item,
+  .resource-item,.course-item,.timeline-panel,.client-col,.member-course,
+  .member-action-card,.admin-metric-card,.admin-workflow-card,.admin-tools,
+  .contact-info,.resource-download{
+    transform-origin:center bottom;
+    transition:transform .32s cubic-bezier(.2,.75,.25,1),box-shadow .32s ease,
+      border-color .25s ease,background-color .25s ease;
+  }
+  .course-card:hover,.teacher-card:hover,.event-card:hover,.blog-card:hover,
+  .about-col:hover,.gallery-item:hover,.resource-item:hover,.course-item:hover,
+  .timeline-panel:hover,.member-course:hover,.admin-workflow-card:hover,
+  .admin-tools:hover,.contact-info:hover,.resource-download:hover{
+    position:relative;
+    z-index:2;
+    transform:translateY(-7px);
+    border-color:#a9c8b0;
+    box-shadow:0 22px 44px rgba(28,78,56,.15);
+  }
+  .course-card:hover .course-img,.teacher-card:hover .teacher-img,
+  .event-card:hover .event-img,.blog-card:hover .blog-img,
+  .gallery-item:hover img,.resource-item:hover .thumb img,
+  .course-item:hover .img-responsive,.about-hero:hover img{
+    transform:scale(1.07);
+    filter:saturate(1.12) contrast(1.02);
+  }
+  .course-card:hover h3,.teacher-card:hover h3,.event-card:hover h3,
+  .blog-card:hover h3,.about-col:hover h3{
+    color:#245b46;
+  }
+  .course-card .btn,.resource-item .btn,.course-item .btn{
+    transition:background-color .22s ease,color .22s ease,box-shadow .22s ease,transform .22s ease;
+  }
+  .course-card:hover .btn,.resource-item:hover .btn,.course-item:hover .btn{
+    background:#20583f;
+    box-shadow:0 8px 18px rgba(32,88,63,.22);
+  }
+  .admin-metric-card:hover,.member-action-card:hover{
+    transform:translateY(-6px);
+    box-shadow:0 20px 38px rgba(28,78,56,.16);
+  }
+  .member-action-card:hover .member-action-icon{
+    transform:rotate(-5deg) scale(1.06);
+  }
+  .admin-sidebar-link:not(.active):hover,.member-sidebar-link:not(.active):hover{
+    transform:translateX(4px);
+  }
+  .admin-icon-button:hover:not(:disabled),.member-console-logout:hover,
+  .admin-console-logout:hover{
+    transform:translateY(-2px) scale(1.04);
+    box-shadow:0 7px 16px rgba(28,78,56,.12);
+  }
+  .admin-record-table tbody tr:hover td{background:#f5f9f4}
+  .admin-record-table tbody tr:hover td:first-child{box-shadow:inset 3px 0 #4f8966}
+  .nav-list>li>a:hover,.nav-list>li>button:hover{color:#245b46}
+  .dropdown-menu li a:hover,.mega-col a:hover{
+    background:#f0f6ef;
+    color:#20583f;
+  }
+  .button:hover,.btn:hover,.outline:hover,.btn-online-test:hover{
+    transform:translateY(-3px);
+    box-shadow:0 12px 24px rgba(28,78,56,.22);
+  }
+  .button:active,.btn:active,.outline:active,.btn-online-test:active{
+    transform:translateY(-1px) scale(.98);
+  }
+}
+
+.member-action-icon,.admin-icon-button,.admin-sidebar-link,.member-sidebar-link,
+.member-learning-link,.course-card .btn,.resource-item .btn,.course-item .btn{
+  transition:transform .24s cubic-bezier(.2,.75,.25,1),background-color .24s ease,
+    color .24s ease,border-color .24s ease,box-shadow .24s ease;
+}
+.course-card:focus-within,.teacher-card:focus-within,.event-card:focus-within,
+.blog-card:focus-within,.about-col:focus-within,.gallery-item:focus-within,
+.resource-item:focus-within,.course-item:focus-within,.member-course:focus-within,
+.admin-workflow-card:focus-within{
+  border-color:#8eb39a;
+  box-shadow:0 0 0 3px rgba(67,125,86,.15),0 14px 30px rgba(28,78,56,.1);
+}
+.admin-icon-button:focus-visible,.member-console-logout:focus-visible,
+.admin-console-logout:focus-visible{
+  box-shadow:0 0 0 3px rgba(67,125,86,.18);
+}
+@media (prefers-reduced-motion:reduce){
+  .course-card:hover,.teacher-card:hover,.event-card:hover,.blog-card:hover,
+  .about-col:hover,.gallery-item:hover,.resource-item:hover,.course-item:hover,
+  .timeline-panel:hover,.member-course:hover,.admin-workflow-card:hover,
+  .admin-tools:hover,.contact-info:hover,.resource-download:hover,
+  .admin-metric-card:hover,.member-action-card:hover,
+  .member-action-card:hover .member-action-icon,.admin-sidebar-link:hover,
+  .member-sidebar-link:hover,.admin-icon-button:hover,.member-console-logout:hover,
+  .admin-console-logout:hover,.button:hover,.btn:hover,.outline:hover,
+  .btn-online-test:hover,.button:active,.btn:active,.outline:active,
+  .btn-online-test:active{
+    transform:none;
+  }
+  .course-card:hover .course-img,.teacher-card:hover .teacher-img,
+  .event-card:hover .event-img,.blog-card:hover .blog-img,
+  .gallery-item:hover img,.resource-item:hover .thumb img,
+  .course-item:hover .img-responsive,.about-hero:hover img{
+    transform:none;
+    filter:none;
+  }
+}
