@@ -96,12 +96,12 @@ export default function App() {
         <Route path="/tests" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
             : user?.role === "member" ? <MemberPortalLayout user={user} onLogout={logout}><Tests /></MemberPortalLayout>
-              : user ? <Tests /> : <AuthRedirect />
+              : user?.role === "admin" ? <Navigate to="/admin" replace /> : user ? <Tests /> : <AuthRedirect />
         } />
         <Route path="/profile" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>
             : user?.role === "member" ? <MemberPortalLayout user={user} onLogout={logout}><Profile /></MemberPortalLayout>
-              : user ? <Profile /> : <AuthRedirect />
+              : user?.role === "admin" ? <Navigate to="/admin" replace /> : user ? <Profile /> : <AuthRedirect />
         } />
         <Route path="/admin" element={
           authLoading ? <main className="section page"><p className="muted">Checking your account…</p></main>

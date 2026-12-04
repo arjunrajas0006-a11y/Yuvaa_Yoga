@@ -221,11 +221,17 @@ def enquiries():
 def update_enquiry(enquiry_id):
     row = db.session.get(CourseEnquiry, enquiry_id)
     if not row: return error("Enquiry not found.", 404)
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Provide enquiry updates.")
     if "status" in data:
-        if data["status"] not in {"new", "contacted", "resolved", "closed"}: return error("Invalid enquiry status.")
+        if not isinstance(data["status"], str) or data["status"] not in {"new", "contacted", "resolved", "closed"}:
+            return error("Invalid enquiry status.")
         row.status = data["status"]
-    if "admin_notes" in data: row.admin_notes = str(data["admin_notes"])[:5000]
+    if "admin_notes" in data:
+        if not isinstance(data["admin_notes"], str):
+            return error("Admin notes must be text.")
+        row.admin_notes = data["admin_notes"][:5000]
     db.session.commit()
     return jsonify({"success": True, "message": "Enquiry updated."})
 
@@ -320,7 +326,7 @@ def members():
 @roles_required("admin")
 def get_member(user_id):
     user = db.session.get(User, user_id)
-    if not user:
+    if not user or user.role.name != "member":
         return error("Member not found.", 404)
     return jsonify({"success": True, "data": {"id": user.id, "full_name": user.full_name,
                     "email": user.email, "phone": user.phone, "status": user.status,
@@ -331,14 +337,22 @@ def get_member(user_id):
 @roles_required("admin")
 def update_member(user_id):
     user = db.session.get(User, user_id)
-    if not user:
+    if not user or user.role.name != "member":
         return error("Member not found.", 404)
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Provide member updates.")
     for field in ("full_name", "phone"):
         if field in data:
-            setattr(user, field, str(data[field]).strip())
+            value = data[field]
+            if not isinstance(value, str):
+                return error(f"{field.replace('_', ' ').capitalize()} must be text.")
+            value = value.strip()
+            if (field == "full_name" and not value) or len(value) > (160 if field == "full_name" else 30):
+                return error(f"Invalid {field.replace('_', ' ')}.")
+            setattr(user, field, value or None)
     if "status" in data:
-        if data["status"] not in {"active", "disabled"}:
+        if not isinstance(data["status"], str) or data["status"] not in {"active", "disabled"}:
             return error("Invalid member status.")
         user.status = data["status"]
     db.session.commit()

@@ -12,6 +12,7 @@ export default function CourseDetail({ user, authLoading = false }) {
   const [enquiryError, setEnquiryError] = useState("");
   const [actionError, setActionError] = useState("");
   const [favourite, setFavourite] = useState(false);
+  const [favouriteLoading, setFavouriteLoading] = useState(false);
   const [purchasePending, setPurchasePending] = useState(false);
   const [enquirySubmitting, setEnquirySubmitting] = useState(false);
   useEffect(() => {
@@ -30,6 +31,20 @@ export default function CourseDetail({ user, authLoading = false }) {
     });
     return () => { cancelled = true; };
   }, [slug]);
+
+  useEffect(() => {
+    if (!course || user?.role !== "member") return undefined;
+    let cancelled = false;
+    setFavouriteLoading(true);
+    api.get(`/member/courses/${course.id}/favourite`).then(response => {
+      if (!cancelled) setFavourite(response.data.data.favourited);
+    }).catch(e => {
+      if (!cancelled) setActionError(e.response?.data?.message || "Could not load saved course status.");
+    }).finally(() => {
+      if (!cancelled) setFavouriteLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [course, user?.role]);
 
   async function enquire(e) {
     e.preventDefault();
@@ -107,7 +122,9 @@ export default function CourseDetail({ user, authLoading = false }) {
             {course.video_url && <a className="button course-video-link" href={course.video_url} target="_blank" rel="noopener noreferrer">Watch course introduction</a>}
           {user?.role === "member" && <div className="course-member-actions">
               {actionError && <p className="error">{actionError}</p>}
-            <button type="button" className="outline" aria-pressed={favourite} onClick={toggleFavourite}>{favourite ? "Remove saved course" : "Save course"}</button>
+            <button type="button" className="outline" aria-pressed={favourite} onClick={toggleFavourite} disabled={favouriteLoading}>
+              {favouriteLoading ? "Loading saved status..." : favourite ? "Remove saved course" : "Save course"}
+            </button>
               <button type="button" className="button" onClick={requestEnrolment} disabled={purchasePending}>
                 {purchasePending ? "Payment pending" : "Request enrolment"}
               </button>

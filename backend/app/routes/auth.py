@@ -1,7 +1,6 @@
 from flask import Blueprint, request, jsonify
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import hashlib
-import secrets
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from email_validator import validate_email, EmailNotValidError
 from ..extensions import db, limiter
@@ -75,35 +74,28 @@ def me():
 @bp.post("/forgot-password")
 @limiter.limit("5 per hour")
 def forgot_password():
-    data = request.get_json(silent=True) or {}
-    email = str(data.get("email") or "").strip().lower()
-    user = User.query.filter_by(email=email).first()
-    if user:
-        token = secrets.token_urlsafe(32)
-        PasswordResetToken.query.filter_by(user_id=user.id, used_at=None).delete()
-        reset = PasswordResetToken(
-            user_id=user.id,
-            token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
-        )
-        db.session.add(reset)
-        db.session.commit()
-    # Return the same response whether or not the account exists.
-    return jsonify({"success": True, "message": "If the account exists, reset instructions have been sent."})
+    return error("Password reset email delivery is not configured.", 503)
 
 
 @bp.post("/reset-password")
 @limiter.limit("5 per hour")
 def reset_password():
-    data = request.get_json(silent=True) or {}
-    token = str(data.get("token") or "")
-    password = str(data.get("password") or "")
-    if not token or len(password) < 10:
-        return error("A reset token and a password of at least 10 characters are required.")
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Provide a reset token and password.")
+    token, password = data.get("token"), data.get("password")
+    if (not isinstance(token, str) or not token or not isinstance(password, str)
+            or not 10 <= len(password) <= 256):
+        return error("A reset token and a password of 10 to 256 characters are required.")
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     reset = PasswordResetToken.query.filter_by(token_hash=token_hash, used_at=None).first()
     now = datetime.now(timezone.utc)
-    if not reset or reset.expires_at <= now:
+    if not reset:
+        return error("Reset token is invalid or expired.", 400)
+    expires_at = reset.expires_at
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if not reset.user or reset.user.status != "active" or not expires_at or expires_at <= now:
         return error("Reset token is invalid or expired.", 400)
     reset.user.set_password(password)
     reset.used_at = now

@@ -12,6 +12,9 @@ const adminDashboardMetrics = [
 
 export default function Dashboard({ user }) {
   const [data, setData] = useState(null);
+  const [paymentRequests, setPaymentRequests] = useState([]);
+  const [paymentRequestsError, setPaymentRequestsError] = useState("");
+  const [paymentRequestsLoading, setPaymentRequestsLoading] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -27,6 +30,20 @@ export default function Dashboard({ user }) {
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
+    setPaymentRequests([]);
+    setPaymentRequestsError("");
+    if (user?.role !== "admin") {
+      setPaymentRequestsLoading(true);
+      api.get("/member/payments").then(r => {
+        if (!cancelled) setPaymentRequests(r.data.data || []);
+      }).catch(e => {
+        if (!cancelled) setPaymentRequestsError(e.response?.data?.message || "Could not load enrolment requests.");
+      }).finally(() => {
+        if (!cancelled) setPaymentRequestsLoading(false);
+      });
+    } else {
+      setPaymentRequestsLoading(false);
+    }
     return () => { cancelled = true; };
   }, [user]);
   const isAdmin = user?.role === "admin";
@@ -143,6 +160,38 @@ export default function Dashboard({ user }) {
                   <ArrowRight className="member-action-arrow" size={18} aria-hidden="true" />
                 </Link>
               </div>
+
+              <section className="member-enrollments" aria-labelledby="member-payment-requests-title">
+                <div className="member-section-heading">
+                  <div>
+                    <p className="eyebrow">ENROLMENT WORKFLOW</p>
+                    <h2 id="member-payment-requests-title">My enrolment requests</h2>
+                  </div>
+                </div>
+                {paymentRequestsLoading ? <p className="content-state" role="status">Loading your requests...</p> : null}
+                {paymentRequestsError && <p className="error" role="alert">{paymentRequestsError}</p>}
+                {!paymentRequestsLoading && !paymentRequestsError && paymentRequests.length > 0 && (
+                  <>
+                    <div className="course-list">
+                      {paymentRequests.map(request => (
+                        <article className="member-course" key={request.id}>
+                          <div className="member-course-heading">
+                            <div>
+                              <p className="eyebrow">ENROLMENT REQUEST</p>
+                              <strong>{request.course_name}</strong>
+                            </div>
+                            <span className={`payment-status status-${request.status}`}>{request.status}</span>
+                          </div>
+                          <p className="muted">{request.currency} {request.amount} · Payment verification is not configured; this request does not grant course access.</p>
+                        </article>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {!paymentRequestsLoading && !paymentRequestsError && paymentRequests.length === 0 && (
+                  <p className="muted">You do not have any enrolment requests yet. Request one from a published course page.</p>
+                )}
+              </section>
 
               <section className="member-enrollments" aria-labelledby="member-enrollments-title">
                 <div className="member-section-heading">

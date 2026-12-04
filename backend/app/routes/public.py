@@ -1,4 +1,5 @@
 from flask import Blueprint, request, jsonify
+from email_validator import validate_email, EmailNotValidError
 from ..extensions import db, limiter
 from ..models import (Course, CourseCategory, CourseEnquiry, Teacher, Event,
                       Testimonial, Slider, GalleryCategory, GalleryItem,
@@ -141,17 +142,35 @@ def course_detail(slug):
 @bp.post("/course-enquiries")
 @limiter.limit("10 per hour")
 def course_enquiry():
-    data = request.get_json(silent=True) or {}
-    required = ["name", "email"]
-    if any(not str(data.get(k, "")).strip() for k in required):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Provide enquiry details.")
+    name, email = data.get("name"), data.get("email")
+    phone, message = data.get("phone", ""), data.get("message", "")
+    if not isinstance(name, str) or not isinstance(email, str) or not isinstance(phone, str) or not isinstance(message, str):
+        return error("Name, email, phone and message must be text values.")
+    name, email, phone, message = name.strip(), email.strip(), phone.strip(), message.strip()
+    if not name or not email:
         return error("Name and email are required.")
+    if len(name) > 160 or len(email) > 190 or len(phone) > 30 or len(message) > 5000:
+        return error("Name, phone or message exceeds the allowed length.")
+    try:
+        email = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return error("Enter a valid email address.")
     course = None
-    if data.get("course_id"):
-        course = db.session.get(Course, data["course_id"])
+    course_id = data.get("course_id")
+    if course_id not in (None, ""):
+        if isinstance(course_id, bool) or not (
+            isinstance(course_id, int)
+            or isinstance(course_id, str) and course_id.isdecimal()
+        ):
+            return error("Selected course is invalid.")
+        course_id = int(course_id)
+        course = db.session.get(Course, course_id)
         if not course or course.status != "published":
             return error("Selected course is not available.", 404)
-    enquiry = CourseEnquiry(course=course, name=data["name"].strip(), email=data["email"].strip().lower(),
-                            phone=(data.get("phone") or "").strip(), message=(data.get("message") or "").strip())
+    enquiry = CourseEnquiry(course=course, name=name, email=email, phone=phone, message=message)
     db.session.add(enquiry)
     db.session.commit()
     return jsonify({"success": True, "message": "Enquiry received.", "id": enquiry.id}), 201
@@ -159,11 +178,23 @@ def course_enquiry():
 @bp.post("/contact-enquiries")
 @limiter.limit("10 per hour")
 def contact_enquiry():
-    data = request.get_json(silent=True) or {}
-    if not all(str(data.get(k, "")).strip() for k in ("name", "email", "message")):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Provide contact details.")
+    name, email, message = data.get("name"), data.get("email"), data.get("message")
+    phone = data.get("phone", "")
+    if not all(isinstance(value, str) for value in (name, email, message, phone)):
+        return error("Name, email, phone and message must be text values.")
+    name, email, message, phone = name.strip(), email.strip(), message.strip(), phone.strip()
+    if not name or not email or not message:
         return error("Name, email and message are required.")
-    enquiry = CourseEnquiry(name=data["name"].strip(), email=data["email"].strip().lower(),
-                            phone=(data.get("phone") or "").strip(), message=data["message"].strip(),
+    if len(name) > 160 or len(email) > 190 or len(phone) > 30 or len(message) > 5000:
+        return error("Name, phone or message exceeds the allowed length.")
+    try:
+        email = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return error("Enter a valid email address.")
+    enquiry = CourseEnquiry(name=name, email=email, phone=phone, message=message,
                             enquiry_type="contact")
     db.session.add(enquiry)
     db.session.commit()

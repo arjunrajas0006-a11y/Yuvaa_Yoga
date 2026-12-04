@@ -31,7 +31,8 @@ export default function Profile() {
     setMessage("");
     setSaving(true);
     try {
-      await api.patch("/member/profile", values);
+      const response = await api.patch("/member/profile", values);
+      setValues(response.data.data);
       setMessage("Profile updated.");
     } catch (e) {
       setError(e.response?.data?.message || "Could not update your profile.");
